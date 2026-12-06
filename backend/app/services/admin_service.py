@@ -12,9 +12,11 @@ from backend.app.core.database import (
     ActivityLogORM,
     AgentRunLogORM,
     CitationRecordORM,
+    DocumentVersionORM,
     IngestionLogORM,
     LegalDocumentORM,
     QueryHistoryORM,
+    SoftwareReleaseORM,
     TestRunReportORM,
     UserORM,
 )
@@ -37,6 +39,8 @@ def log_activity(
     action: str,
     resource: str,
     detail: str,
+    target_id: str | None = None,
+    result_status: str = "success",
     user: UserORM | None = None,
     commit: bool = False,
 ) -> None:
@@ -47,6 +51,8 @@ def log_activity(
             username=user.username if user else "anonymous",
             action=action,
             resource=resource,
+            target_id=target_id,
+            result_status=result_status,
             detail=detail,
             created_at=datetime.now(timezone.utc),
         )
@@ -82,6 +88,7 @@ def get_system_config_masked() -> SystemConfigResponse:
     db_backend = "PostgreSQL" if settings.database_url.startswith("postgres") else "SQLite (local fallback)"
     return SystemConfigResponse(
         app_mode=runtime_state.app_mode,
+        software_version=settings.software_version,
         llm_provider=settings.llm_provider,
         llm_model=runtime_state.llm_model or settings.llm_model,
         llm_base_url=settings.llm_base_url or "(Mặc định theo nhà cung cấp)",
@@ -100,6 +107,11 @@ def get_system_config_masked() -> SystemConfigResponse:
 def build_admin_dashboard(db: Session, ingestion_service: LegalIngestionService) -> AdminDashboardResponse:
     settings = get_settings()
     mode = runtime_state.app_mode
+
+    current_rel = db.execute(
+        select(SoftwareReleaseORM).where(SoftwareReleaseORM.is_current.is_(True))
+    ).scalar_one_or_none()
+    sw_ver = current_rel.version if current_rel else settings.software_version
 
     # 1. Database health
     try:
@@ -134,14 +146,38 @@ def build_admin_dashboard(db: Session, ingestion_service: LegalIngestionService)
     backend_status = ServiceHealthItem(
         name="FastAPI Backend",
         status="online",
-        detail=f"Đang phục vụ API (APP_MODE={mode.upper()})",
+        detail=f"Đang phục vụ API v{sw_ver} (APP_MODE={mode.upper()})",
+    )
+
+    agent_rag_status = ServiceHealthItem(
+        name="Agent & RAG Pipeline",
+        status="online" if q_avail else ("online" if q_conn else "demo"),
+        detail=(
+            f"Sẵn sàng truy xuất trên các phiên bản ACTIVE + Citation Validator 6 tiêu chí (Self-Correction tối đa {runtime_state.max_self_correction_attempts} lượt)."
+            if q_conn
+            else "Đang chạy chế độ mô phỏng DEMO."
+        ),
     )
 
     # 4. Real DB counts — zero fake statistics
     docs = db.execute(select(LegalDocumentORM)).scalars().all()
+    versions = db.execute(select(DocumentVersionORM)).scalars().all()
     total_documents = len(docs)
+    total_versions = max(len(versions), total_documents)
     synced_documents = sum(1 for d in docs if d.qdrant_sync_status == "synced")
-    failed_documents = sum(1 for d in docs if d.qdrant_sync_status == "failed")
+    active_documents = sum(
+        1
+        for d in docs
+        if d.qdrant_sync_status == "synced" and "ngừng sử dụng" not in (d.status or "").lower()
+    )
+    processing_documents = (
+        sum(1 for v in versions if v.status in {"PENDING", "PROCESSING"})
+        if versions
+        else sum(1 for d in docs if d.qdrant_sync_status == "pending")
+    )
+    failed_documents = sum(1 for d in docs if d.qdrant_sync_status == "failed") + sum(
+        1 for v in versions if v.status == "FAILED" and v.version_number > 1
+    )
     total_chunks = sum(d.chunk_count for d in docs)
 
     total_queries = db.query(QueryHistoryORM).count()
@@ -151,13 +187,18 @@ def build_admin_dashboard(db: Session, ingestion_service: LegalIngestionService)
     total_cit = len(citations)
     cit_pass = sum(1 for c in citations if c.validation_status == "PASS")
     cit_fail = sum(1 for c in citations if c.validation_status == "FAIL")
-    cit_unv = sum(1 for c in citations if c.validation_status == "UNVERIFIED")
+    cit_unv = sum(1 for c in citations if c.validation_status in {"UNVERIFIED", "NEEDS_REVIEW"})
 
     self_corr_count = (
         db.query(AgentRunLogORM).filter(AgentRunLogORM.self_correction_attempts > 0).count()
     )
 
-    recent_queries = list_history(db, limit=10)
+    recent_queries = list_history(
+        db,
+        limit=10,
+        current_user=UserORM(id="admin", username="admin", email="admin@legalai.vn", full_name="Admin", password_hash="", role="admin"),
+        all_users_for_admin=True,
+    )
     recent_ing_rows = db.execute(
         select(IngestionLogORM).order_by(desc(IngestionLogORM.created_at)).limit(10)
     ).scalars().all()
@@ -166,6 +207,8 @@ def build_admin_dashboard(db: Session, ingestion_service: LegalIngestionService)
             id=lg.id,
             file_path=lg.file_path,
             document_id=lg.document_id,
+            version_id=lg.version_id,
+            actor_username=lg.actor_username or "system",
             action=lg.action,
             status=lg.status,
             message=lg.message,
@@ -178,7 +221,11 @@ def build_admin_dashboard(db: Session, ingestion_service: LegalIngestionService)
 
     return AdminDashboardResponse(
         app_mode=mode,
+        software_version=sw_ver,
         total_documents=total_documents,
+        total_versions=total_versions,
+        active_documents=active_documents,
+        processing_documents=processing_documents,
         ingested_synced_documents=synced_documents,
         failed_documents=failed_documents,
         total_chunks=total_chunks,
@@ -193,15 +240,38 @@ def build_admin_dashboard(db: Session, ingestion_service: LegalIngestionService)
         qdrant_status=qdrant_status,
         database_status=db_status,
         llm_status=llm_status,
+        agent_rag_status=agent_rag_status,
         recent_queries=recent_queries,
         recent_ingestion_logs=recent_ingestion_logs,
     )
 
 
-def list_activity_logs(db: Session, limit: int = 100) -> list[ActivityLogItem]:
-    rows = db.execute(
-        select(ActivityLogORM).order_by(desc(ActivityLogORM.created_at)).limit(limit)
-    ).scalars().all()
+def list_activity_logs(
+    db: Session,
+    *,
+    action: str | None = None,
+    search: str | None = None,
+    limit: int = 100,
+) -> list[ActivityLogItem]:
+    stmt = select(ActivityLogORM).order_by(desc(ActivityLogORM.created_at)).limit(limit)
+    if action and action.strip():
+        stmt = (
+            select(ActivityLogORM)
+            .where(ActivityLogORM.action == action.strip())
+            .order_by(desc(ActivityLogORM.created_at))
+            .limit(limit)
+        )
+    rows = db.execute(stmt).scalars().all()
+    if search and search.strip():
+        q = search.strip().lower()
+        rows = [
+            r
+            for r in rows
+            if q in (r.username or "").lower()
+            or q in (r.action or "").lower()
+            or q in (r.resource or "").lower()
+            or q in (r.detail or "").lower()
+        ]
     return [
         ActivityLogItem(
             id=r.id,
@@ -209,6 +279,8 @@ def list_activity_logs(db: Session, limit: int = 100) -> list[ActivityLogItem]:
             username=r.username,
             action=r.action,
             resource=r.resource,
+            target_id=r.target_id,
+            result_status=r.result_status or "success",
             detail=r.detail,
             created_at=r.created_at,
         )

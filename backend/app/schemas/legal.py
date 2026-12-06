@@ -5,7 +5,8 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field, field_validator
 
 
-CitationStatus = Literal["PASS", "FAIL", "UNVERIFIED"]
+CitationStatus = Literal["PASS", "FAIL", "NEEDS_REVIEW", "UNVERIFIED"]
+VersionStatus = Literal["PENDING", "PROCESSING", "ACTIVE", "SUPERSEDED", "FAILED", "ARCHIVED"]
 AppMode = Literal["demo", "live"]
 QdrantSyncStatus = Literal["synced", "pending", "failed", "not_synced"]
 UserRole = Literal["user", "admin"]
@@ -83,16 +84,22 @@ class ActivityLogItem(BaseModel):
     username: str
     action: str
     resource: str
+    target_id: str | None = None
+    result_status: str = "success"
     detail: str
     created_at: datetime
 
 
 # ---------------------------------------------------------------------------
-# Chat, Agent 7-step Trace, Citation & Validation Contract (Section 5.1)
+# Chat, Agent 7-step Trace, Citation & Validation Contract (Section 5.1 & 5.2)
 # ---------------------------------------------------------------------------
 class ChatRequest(BaseModel):
     question: str = Field(..., min_length=1, max_length=2000, description="Câu hỏi pháp luật bằng tiếng Việt")
     conversation_id: str | None = Field(default=None, description="Mã hội thoại nếu tiếp nối")
+    as_of_date: str | None = Field(
+        default=None,
+        description="Thời điểm hiệu lực pháp lý cần tra cứu (ISO YYYY-MM-DD, tùy chọn)",
+    )
     simulate_self_correction: bool = Field(
         default=False,
         description="Trong DEMO mode, cho phép mô phỏng quy trình FAIL -> tự điều chỉnh -> kiểm tra lại",
@@ -126,9 +133,13 @@ class CitationItem(BaseModel):
     claim: str | None = None
     chunk_id: str | None = None
     document_id: str | None = None
+    version_id: str | None = None
+    version_number: int | None = None
     document_name: str
     document_title: str | None = None
     document_number: str | None = None
+    issuing_authority: str | None = None
+    issue_date: str | None = None
     chapter: str | None = None
     article: str | None = None
     clause: str | None = None
@@ -138,6 +149,7 @@ class CitationItem(BaseModel):
     source: str | None = None
     source_url: str | None = None
     effective_date: str | None = None
+    expiry_date: str | None = None
     validity_status: str | None = None
     relevance_score: float | None = None
     validation_status: CitationStatus = "UNVERIFIED"
@@ -150,6 +162,7 @@ class ValidationDetailItem(BaseModel):
     citation_index: int
     document_title: str
     document_number: str | None = None
+    version_label: str | None = None
     location: str
     validation_status: CitationStatus
     support_status: str
@@ -197,13 +210,26 @@ class ProcessingStatusInfo(BaseModel):
     steps: list[ProcessingStepItem] = Field(default_factory=list)
 
 
+class StructuredAnswerSections(BaseModel):
+    """Cấu trúc 6 phần chuẩn của câu trả lời pháp lý (Mục 5.2)."""
+
+    issue_summary: str = ""
+    legal_basis_summary: str = ""
+    analysis_explanation: str = ""
+    conclusion: str = ""
+    reference_sources_note: str = ""
+    citation_status_summary: str = ""
+
+
 class ChatResponse(BaseModel):
     request_id: str
     conversation_id: str | None = None
     question: str
+    as_of_date: str | None = None
     answer: str
     conclusion: str = ""
     explanation: str = ""
+    structured_sections: StructuredAnswerSections = Field(default_factory=StructuredAnswerSections)
     limitations: list[str] = Field(default_factory=list)
     analysis: list[LegalIssueItem] = Field(default_factory=list)
     citations: list[CitationItem] = Field(default_factory=list)
@@ -214,7 +240,7 @@ class ChatResponse(BaseModel):
     pipeline_trace: list[PipelineTraceStep] = Field(default_factory=list)
     processing_status: ProcessingStatusInfo = Field(default_factory=ProcessingStatusInfo)
     disclaimer: str = (
-        "Lưu ý: Hệ thống chỉ hỗ trợ tra cứu, tổng hợp và dẫn nguồn pháp luật, không thay thế tư vấn pháp lý chính thức."
+        "Hệ thống hỗ trợ tra cứu và tham khảo thông tin pháp luật, không thay thế tư vấn pháp lý chính thức từ luật sư hoặc cơ quan có thẩm quyền."
     )
     is_mock: bool = True
     app_mode: AppMode = "demo"
@@ -263,7 +289,7 @@ class HistorySummary(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# Saved Items (User Portal Page 7)
+# Saved Items (User Portal)
 # ---------------------------------------------------------------------------
 class SavedItemCreateRequest(BaseModel):
     item_type: SavedItemType
@@ -322,11 +348,14 @@ class QuestionsResponse(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# Legal Documents & Ingestion Schemas
+# Legal Documents, Immutable Data Versioning & Ingestion Schemas (Section 7)
 # ---------------------------------------------------------------------------
 class LegalChunk(BaseModel):
     chunk_id: str
     document_id: str | None = None
+    version_id: str | None = None
+    version_number: int = 1
+    is_active_version: bool = True
     document_number: str | None = None
     document_title: str | None = None
     part: str | None = None
@@ -341,6 +370,94 @@ class LegalChunk(BaseModel):
     effective_date: str | None = None
     chunk_index: int = 0
     needs_review: bool = False
+
+
+class DocumentVersionItem(BaseModel):
+    version_id: str
+    document_id: str
+    version_number: int
+    version_label: str
+    status: VersionStatus
+    file_name: str
+    original_file_name: str | None = None
+    storage_path: str
+    checksum: str
+    raw_file_checksum: str | None = None
+    file_size_bytes: int = 0
+    title: str
+    document_number: str | None = None
+    document_type: str | None = None
+    issuing_authority: str | None = None
+    issue_date: str | None = None
+    effective_date: str | None = None
+    expiry_date: str | None = None
+    legal_status: str | None = None
+    source: str | None = None
+    change_note: str = ""
+    change_summary: dict[str, Any] = Field(default_factory=dict)
+    chunk_count: int = 0
+    qdrant_sync_status: str = "pending"
+    qdrant_synced_chunks: int = 0
+    error_message: str | None = None
+    uploaded_by_id: str | None = None
+    uploaded_by_name: str = "system"
+    restored_from_version_id: str | None = None
+    created_at: datetime
+    activated_at: datetime | None = None
+
+
+class DocumentVersionListResponse(BaseModel):
+    document_id: str
+    document_title: str
+    document_number: str | None = None
+    current_version_id: str | None = None
+    current_version_number: int = 1
+    total_versions: int = 0
+    items: list[DocumentVersionItem] = Field(default_factory=list)
+
+
+class VersionArticleDiffItem(BaseModel):
+    article_key: str
+    change_type: Literal["added", "removed", "modified", "unchanged"]
+    base_excerpt: str | None = None
+    target_excerpt: str | None = None
+
+
+class DocumentVersionCompareResponse(BaseModel):
+    document_id: str
+    document_title: str
+    base_version: DocumentVersionItem
+    target_version: DocumentVersionItem
+    checksum_identical: bool
+    chunk_delta: int
+    added_count: int = 0
+    removed_count: int = 0
+    modified_count: int = 0
+    unchanged_count: int = 0
+    metadata_changes: list[dict[str, Any]] = Field(default_factory=list)
+    article_diffs: list[VersionArticleDiffItem] = Field(default_factory=list)
+    unified_diff_preview: str = ""
+
+
+class DocumentVersionRestoreRequest(BaseModel):
+    reason: str = Field(default="Khôi phục phiên bản ổn định theo yêu cầu quản trị viên", max_length=500)
+
+
+class DocumentVersionRestoreResponse(BaseModel):
+    status: str = "restored"
+    document_id: str
+    restored_version_id: str
+    restored_version_number: int
+    previous_active_version_id: str | None = None
+    qdrant_synced_chunks: int = 0
+    message: str
+
+
+class LegalStatusUpdateRequest(BaseModel):
+    legal_status: str = Field(..., min_length=2, max_length=128)
+    effective_date: str | None = None
+    expiry_date: str | None = None
+    note: str = Field(default="", max_length=500)
 
 
 class LegalDocumentSummary(BaseModel):
@@ -359,6 +476,10 @@ class LegalDocumentSummary(BaseModel):
     ingestion_date: datetime
     updated_at: datetime | None = None
     version: str | None = None
+    current_version_id: str | None = None
+    current_version_number: int = 1
+    version_count: int = 1
+    uploaded_by: str = "system"
     chunk_count: int = 0
     qdrant_sync_status: str = "pending"
     qdrant_synced_chunks: int = 0
@@ -371,6 +492,7 @@ class LegalDocumentSummary(BaseModel):
 
 class LegalDocumentDetailResponse(LegalDocumentSummary):
     chunks: list[LegalChunk] = Field(default_factory=list)
+    versions: list[DocumentVersionItem] = Field(default_factory=list)
 
 
 class LegalDocumentUpdateRequest(BaseModel):
@@ -384,6 +506,7 @@ class LegalDocumentUpdateRequest(BaseModel):
     status: str | None = None
     source: str | None = None
     version: str | None = None
+    change_note: str | None = None
 
 
 class LegalDocumentCreateTextRequest(BaseModel):
@@ -397,6 +520,8 @@ class LegalDocumentCreateTextRequest(BaseModel):
     expiry_date: str | None = None
     status: str | None = None
     source: str | None = None
+    change_note: str | None = None
+    target_document_id: str | None = None
     content: str = Field(..., min_length=10)
     allow_update: bool = False
 
@@ -404,6 +529,7 @@ class LegalDocumentCreateTextRequest(BaseModel):
 class LegalDocumentListResponse(BaseModel):
     loaded: bool
     total_documents: int = 0
+    total_versions: int = 0
     total_chunks: int = 0
     synced_documents: int = 0
     failed_documents: int = 0
@@ -417,6 +543,8 @@ class LegalDocumentListResponse(BaseModel):
 
 class LegalDocumentChunksResponse(BaseModel):
     document_id: str
+    version_id: str | None = None
+    version_number: int | None = None
     document_title: str
     document_number: str | None = None
     total_chunks: int = 0
@@ -427,6 +555,10 @@ class LegalDocumentChunksResponse(BaseModel):
 class IngestionFileResult(BaseModel):
     file_path: str
     document_id: str | None = None
+    version_id: str | None = None
+    version_number: int | None = None
+    version_status: str | None = None
+    duplicate_version_id: str | None = None
     title: str | None = None
     action: Literal["ingested", "updated", "skipped_duplicate", "conflict_requires_update", "error", "detected_new"]
     status: Literal["success", "skipped", "conflict", "error"]
@@ -443,13 +575,13 @@ class IngestRequest(BaseModel):
     )
     allow_update: bool = Field(
         default=False,
-        description="Cho phép cập nhật khi file đã tồn tại có nội dung thay đổi.",
+        description="Cho phép tạo phiên bản dữ liệu mới khi tài liệu đã tồn tại có nội dung thay đổi.",
     )
 
 
 class ScanRequest(BaseModel):
     auto_ingest: bool = Field(default=True, description="Tự động nạp và đồng bộ các file mới phát hiện.")
-    allow_update: bool = Field(default=False, description="Cho phép ghi đè cập nhật file đã thay đổi checksum.")
+    allow_update: bool = Field(default=False, description="Cho phép tạo phiên bản mới khi file đã thay đổi checksum.")
 
 
 class ScanAndIngestResponse(BaseModel):
@@ -471,6 +603,8 @@ class FolderUploadFileItem(BaseModel):
     converter_used: str | None = None
     converted: bool = False
     document_id: str | None = None
+    version_id: str | None = None
+    version_number: int | None = None
     title: str | None = None
     action: Literal[
         "ingested",
@@ -504,6 +638,8 @@ class IngestionLogItem(BaseModel):
     id: str
     file_path: str
     document_id: str | None = None
+    version_id: str | None = None
+    actor_username: str = "system"
     action: str
     status: str
     message: str
@@ -514,6 +650,7 @@ class IngestionLogItem(BaseModel):
 
 class LegalDocumentsStatsResponse(BaseModel):
     total_documents: int = 0
+    total_versions: int = 0
     total_chunks: int = 0
     synced_documents: int = 0
     failed_documents: int = 0
@@ -557,19 +694,72 @@ class DocumentsResponse(BaseModel):
 
 
 # ---------------------------------------------------------------------------
+# Software Version & Release Schemas (Section 9 — Strictly separate from Data Version)
+# ---------------------------------------------------------------------------
+class SoftwareReleaseItem(BaseModel):
+    id: str
+    version: str
+    git_tag: str
+    release_date: str
+    title: str
+    summary: str
+    new_features: list[str] = Field(default_factory=list)
+    bug_fixes: list[str] = Field(default_factory=list)
+    breaking_changes: list[str] = Field(default_factory=list)
+    previous_version: str | None = None
+    is_current: bool = False
+    created_by: str = "system"
+    created_at: datetime
+
+
+class SoftwareReleaseCreateRequest(BaseModel):
+    version: str = Field(..., pattern=r"^\d+\.\d+\.\d+$", description="Semantic Versioning MAJOR.MINOR.PATCH")
+    release_date: str = Field(..., min_length=8, max_length=32)
+    title: str = Field(..., min_length=3, max_length=255)
+    summary: str = ""
+    new_features: list[str] = Field(default_factory=list)
+    bug_fixes: list[str] = Field(default_factory=list)
+    breaking_changes: list[str] = Field(default_factory=list)
+    set_as_current: bool = False
+
+
+class SoftwareVersionInfoResponse(BaseModel):
+    software_version: str
+    semantic_version_scheme: str = "MAJOR.MINOR.PATCH"
+    git_branch: str = "main"
+    git_commit: str = ""
+    git_tags: list[str] = Field(default_factory=list)
+    current_release: SoftwareReleaseItem | None = None
+    total_releases: int = 0
+    note: str = "Phiên bản phần mềm (Software Version) hoàn toàn độc lập với phiên bản dữ liệu văn bản pháp luật (Data Version)."
+
+
+class ChangelogResponse(BaseModel):
+    software_version: str
+    changelog_markdown: str
+    git_recent_commits: list[dict[str, str]] = Field(default_factory=list)
+
+
+# ---------------------------------------------------------------------------
 # RAG, Agent, Citation Direct API Schemas
 # ---------------------------------------------------------------------------
 class RagSearchRequest(BaseModel):
     query: str = Field(..., min_length=1, max_length=1000)
     top_k: int = Field(default=5, ge=1, le=20)
     score_threshold: float = Field(default=0.25, ge=0.0, le=1.0)
+    as_of_date: str | None = Field(default=None, description="Lọc hiệu lực pháp lý tại thời điểm YYYY-MM-DD")
+    version_id: str | None = Field(default=None, description="Truy xuất đích danh một phiên bản tài liệu nếu cần")
 
 
 class RagSearchHit(BaseModel):
     chunk_id: str | None = None
     document_id: str | None = None
+    version_id: str | None = None
+    version_number: int | None = None
     document_name: str
     document_number: str | None = None
+    issuing_authority: str | None = None
+    issue_date: str | None = None
     chapter: str | None = None
     article: str | None = None
     clause: str | None = None
@@ -577,11 +767,13 @@ class RagSearchHit(BaseModel):
     content: str
     relevance_score: float
     effective_date: str | None = None
+    expiry_date: str | None = None
     validity_status: str = "Chưa xác định"
 
 
 class RagSearchResponse(BaseModel):
     query: str
+    as_of_date: str | None = None
     qdrant_available: bool
     detail: str
     total_hits: int
@@ -640,6 +832,7 @@ class CitationReportResponse(BaseModel):
     valid_count: int
     invalid_count: int
     insufficient_count: int
+    needs_review_count: int = 0
     self_correction_runs: int
     total_self_correction_attempts: int
     pass_rate: float | None = None
@@ -670,11 +863,13 @@ class CitationLogItem(BaseModel):
 # ---------------------------------------------------------------------------
 class StatisticsResponse(BaseModel):
     app_mode: str
+    software_version: str = "1.0.0"
     is_demo_data: bool
     total_question_categories: int
     expected_question_categories: int
     total_questions: int
     total_documents: int
+    total_versions: int = 0
     total_queries: int
     pass_count: int
     fail_count: int
@@ -726,6 +921,7 @@ class ServiceHealthItem(BaseModel):
 
 class SystemStatusResponse(BaseModel):
     app_name: str
+    software_version: str = "1.0.0"
     app_mode: AppMode
     database: ServiceHealthItem
     qdrant: ServiceHealthItem
@@ -739,7 +935,11 @@ class SystemStatusResponse(BaseModel):
 
 class AdminDashboardResponse(BaseModel):
     app_mode: AppMode
+    software_version: str = "1.0.0"
     total_documents: int
+    total_versions: int = 0
+    active_documents: int = 0
+    processing_documents: int = 0
     ingested_synced_documents: int
     failed_documents: int
     total_chunks: int
@@ -754,12 +954,14 @@ class AdminDashboardResponse(BaseModel):
     qdrant_status: ServiceHealthItem
     database_status: ServiceHealthItem
     llm_status: ServiceHealthItem
+    agent_rag_status: ServiceHealthItem | None = None
     recent_queries: list[HistorySummary] = Field(default_factory=list)
     recent_ingestion_logs: list[IngestionLogItem] = Field(default_factory=list)
 
 
 class SystemConfigResponse(BaseModel):
     app_mode: AppMode
+    software_version: str = "1.0.0"
     llm_provider: str
     llm_model: str
     llm_base_url: str

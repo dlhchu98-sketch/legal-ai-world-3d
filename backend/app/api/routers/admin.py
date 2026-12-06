@@ -4,13 +4,15 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
-from backend.app.core.database import UserORM, get_db
+from backend.app.core.database import IngestionLogORM, UserORM, get_db
 from backend.app.core.security import require_admin
 from backend.app.schemas.legal import (
     ActivityLogItem,
     AdminDashboardResponse,
     AdminUserUpdateRoleRequest,
     AdminUserUpdateStatusRequest,
+    DocumentVersionItem,
+    IngestionLogItem,
     SystemConfigResponse,
     SystemConfigUpdateRequest,
     TestRunReportItem,
@@ -41,6 +43,50 @@ def get_admin_dashboard(
     db: Session = Depends(get_db),
 ) -> AdminDashboardResponse:
     return build_admin_dashboard(db, _get_ingestion_service())
+
+
+@router.get("/versions", response_model=list[DocumentVersionItem])
+def list_all_document_versions(
+    status: str | None = Query(default=None),
+    limit: int = Query(default=200, ge=1, le=500),
+    admin: UserORM = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> list[DocumentVersionItem]:
+    return _get_ingestion_service().list_all_versions(db, status=status, limit=limit)
+
+
+@router.get("/update-history", response_model=list[IngestionLogItem])
+def list_document_update_history(
+    action: str | None = Query(default=None),
+    limit: int = Query(default=150, ge=1, le=500),
+    admin: UserORM = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> list[IngestionLogItem]:
+    stmt = select(IngestionLogORM).order_by(desc(IngestionLogORM.created_at)).limit(limit)
+    if action and action.strip():
+        stmt = (
+            select(IngestionLogORM)
+            .where(IngestionLogORM.action == action.strip())
+            .order_by(desc(IngestionLogORM.created_at))
+            .limit(limit)
+        )
+    rows = db.execute(stmt).scalars().all()
+    return [
+        IngestionLogItem(
+            id=lg.id,
+            file_path=lg.file_path,
+            document_id=lg.document_id,
+            version_id=lg.version_id,
+            actor_username=lg.actor_username or "system",
+            action=lg.action,
+            status=lg.status,
+            message=lg.message,
+            checksum=lg.checksum,
+            chunk_count=lg.chunk_count,
+            created_at=lg.created_at,
+        )
+        for lg in rows
+    ]
 
 
 @router.get("/users", response_model=list[UserProfile])
@@ -81,6 +127,7 @@ def update_user_role(
         user=admin,
         action="update_user_role",
         resource=f"user:{target.username}",
+        target_id=target.id,
         detail=f"Đổi quyền tài khoản '{target.username}' sang '{payload.role}'.",
     )
     db.commit()
@@ -106,6 +153,7 @@ def update_user_status(
         user=admin,
         action="update_user_status",
         resource=f"user:{target.username}",
+        target_id=target.id,
         detail=f"{'Mở khóa' if payload.is_active else 'Khóa'} tài khoản '{target.username}'.",
     )
     db.commit()
@@ -115,11 +163,13 @@ def update_user_status(
 
 @router.get("/activity-logs", response_model=list[ActivityLogItem])
 def get_activity_logs(
+    action: str | None = Query(default=None),
+    search: str | None = Query(default=None),
     limit: int = Query(default=100, ge=1, le=500),
     admin: UserORM = Depends(require_admin),
     db: Session = Depends(get_db),
 ) -> list[ActivityLogItem]:
-    return list_activity_logs(db, limit=limit)
+    return list_activity_logs(db, action=action, search=search, limit=limit)
 
 
 @router.get("/system-config", response_model=SystemConfigResponse)

@@ -2,14 +2,17 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
-from fastapi import APIRouter, Body, Depends, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Query, UploadFile
+from fastapi.responses import FileResponse
 from sqlalchemy import desc, select, text
 from sqlalchemy.orm import Session
 
 from backend.app.api.routers.admin import router as admin_router
 from backend.app.api.routers.auth import router as auth_router
 from backend.app.api.routers.saved import router as saved_router
+from backend.app.api.routers.version import router as version_router
 from backend.app.core.config import get_settings
 from backend.app.core.database import AgentRunLogORM, CitationRecordORM, UserORM, get_db
 from backend.app.core.security import get_current_user_optional
@@ -27,6 +30,10 @@ from backend.app.schemas.legal import (
     CitationValidateResponse,
     ConversationSummary,
     DocumentsResponse,
+    DocumentVersionCompareResponse,
+    DocumentVersionListResponse,
+    DocumentVersionRestoreRequest,
+    DocumentVersionRestoreResponse,
     EvaluationResultsResponse,
     EvaluationRunRequest,
     FolderUploadFileItem,
@@ -41,6 +48,7 @@ from backend.app.schemas.legal import (
     LegalDocumentsStatsResponse,
     LegalDocumentSummary,
     LegalDocumentUpdateRequest,
+    LegalStatusUpdateRequest,
     ModeUpdateRequest,
     ProcessingStepItem,
     QuestionCategory,
@@ -85,6 +93,18 @@ router = APIRouter()
 router.include_router(auth_router)
 router.include_router(saved_router)
 router.include_router(admin_router)
+router.include_router(version_router)
+
+
+def _guard_write_access(current_user: UserORM | None) -> None:
+    """
+    Chặn tài khoản vai trò USER thông thường gọi trực tiếp các API quản trị/ghi dữ liệu (Mục 10).
+    """
+    if current_user is not None and current_user.role != "admin":
+        raise HTTPException(
+            status_code=403,
+            detail="Quyền truy cập bị từ chối: Tài khoản USER không được phép thực hiện thao tác quản trị dữ liệu.",
+        )
 
 
 @router.get("/health", tags=["System"])
@@ -129,6 +149,7 @@ def get_system_status(db: Session = Depends(get_db)) -> SystemStatusResponse:
 
     return SystemStatusResponse(
         app_name=settings.app_name,
+        software_version=settings.software_version,
         app_mode=mode,
         database=db_item,
         qdrant=qdrant_item,
@@ -137,7 +158,7 @@ def get_system_status(db: Session = Depends(get_db)) -> SystemStatusResponse:
             name="RAG Pipeline",
             status="online" if qdrant_has_vectors else ("online" if qdrant_connected else "demo"),
             detail=(
-                "Sẵn sàng truy xuất chunk pháp luật từ Qdrant."
+                "Sẵn sàng truy xuất chunk pháp luật từ các phiên bản ACTIVE trên Qdrant."
                 if qdrant_has_vectors
                 else "Pipeline nạp & embedding đã sẵn sàng; cần nạp văn bản thật từ data/legal_documents/."
             ),
@@ -145,7 +166,7 @@ def get_system_status(db: Session = Depends(get_db)) -> SystemStatusResponse:
         agent=ServiceHealthItem(
             name="LangGraph Agent",
             status="online" if (mode == "live" and qdrant_has_vectors) else "demo",
-            detail=f"Luồng phân rã vấn đề + self-correction (tối đa {runtime_state.max_self_correction_attempts} lượt).",
+            detail=f"Luồng phân rã đa vấn đề + self-correction (tối đa {runtime_state.max_self_correction_attempts} lượt).",
         ),
         citation_validator=ServiceHealthItem(
             name="Citation Validator",
@@ -163,6 +184,7 @@ def update_app_mode(
     current_user: UserORM | None = Depends(get_current_user_optional),
     db: Session = Depends(get_db),
 ) -> dict[str, str]:
+    _guard_write_access(current_user)
     runtime_state.app_mode = payload.app_mode
     log_activity(
         db,
@@ -179,7 +201,7 @@ def update_app_mode(
 
 
 # ---------------------------------------------------------------------------
-# Chat, Multi-turn Conversations & History
+# Chat, Multi-turn Conversations & History (Strict Ownership Checked)
 # ---------------------------------------------------------------------------
 @router.post("/api/chat", response_model=ChatResponse, tags=["Legal Chat"])
 def chat_endpoint(
@@ -202,9 +224,13 @@ def get_conversations(
 @router.get("/api/chat/conversations/{conversation_id}", response_model=list[ChatResponse], tags=["Legal Chat"])
 def get_conversation_detail(
     conversation_id: str,
+    current_user: UserORM | None = Depends(get_current_user_optional),
     db: Session = Depends(get_db),
 ) -> list[ChatResponse]:
-    items = get_conversation_messages(db, conversation_id)
+    try:
+        items = get_conversation_messages(db, conversation_id, current_user=current_user)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
     if not items:
         raise HTTPException(status_code=404, detail="Không tìm thấy cuộc hội thoại.")
     return items
@@ -249,8 +275,15 @@ def get_history_list(
 
 
 @router.get("/api/history/{history_id}", response_model=ChatResponse, tags=["History"])
-def get_history_item(history_id: str, db: Session = Depends(get_db)) -> ChatResponse:
-    item = get_history_detail(db, history_id)
+def get_history_item(
+    history_id: str,
+    current_user: UserORM | None = Depends(get_current_user_optional),
+    db: Session = Depends(get_db),
+) -> ChatResponse:
+    try:
+        item = get_history_detail(db, history_id, current_user=current_user)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
     if item is None:
         raise HTTPException(status_code=404, detail="Không tìm thấy bản ghi lịch sử tra cứu.")
     return item
@@ -318,16 +351,30 @@ def get_question_categories() -> dict:
 
 
 @router.post("/api/questions/upload", response_model=QuestionsResponse, tags=["Questions"])
-async def upload_question_docx(file: UploadFile = File(...)) -> QuestionsResponse:
+async def upload_question_docx(
+    file: UploadFile = File(...),
+    current_user: UserORM | None = Depends(get_current_user_optional),
+    db: Session = Depends(get_db),
+) -> QuestionsResponse:
+    _guard_write_access(current_user)
     try:
         content = await file.read()
-        return data_service.save_uploaded_question_docx(file.filename or "Bo_cau_hoi_phap_luat.docx", content)
+        res = data_service.save_uploaded_question_docx(file.filename or "Bo_cau_hoi_phap_luat.docx", content)
+        log_activity(
+            db,
+            user=current_user,
+            action="upload_question_bank",
+            resource="question_dataset",
+            detail=f"Tải lên tệp bộ câu hỏi kiểm thử: {file.filename}",
+            commit=True,
+        )
+        return res
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 # ---------------------------------------------------------------------------
-# Legal Documents Management & Ingestion
+# Legal Documents Management, Immutable Versioning & Ingestion (Sections 6, 7, 8)
 # ---------------------------------------------------------------------------
 @router.get("/api/legal-documents", response_model=LegalDocumentListResponse, tags=["Legal Documents"])
 def list_legal_documents(
@@ -356,29 +403,52 @@ def get_legal_documents_stats(db: Session = Depends(get_db)) -> LegalDocumentsSt
 @router.post("/api/legal-documents/scan", response_model=ScanAndIngestResponse, tags=["Legal Documents"])
 def scan_legal_documents_dir(
     payload: ScanRequest | None = Body(default=None),
+    current_user: UserORM | None = Depends(get_current_user_optional),
     db: Session = Depends(get_db),
 ) -> ScanAndIngestResponse:
+    _guard_write_access(current_user)
     req = payload or ScanRequest()
-    return legal_ingestion_service.scan_directory(
+    actor = current_user.username if current_user else "system"
+    res = legal_ingestion_service.scan_directory(
         db,
         auto_ingest=req.auto_ingest,
         allow_update=req.allow_update,
+        actor_username=actor,
     )
+    if current_user:
+        log_activity(
+            db,
+            user=current_user,
+            action="scan_legal_documents",
+            resource="legal_documents",
+            detail=res.message,
+            commit=True,
+        )
+    return res
 
 
 @router.post("/api/legal-documents/ingest", response_model=ScanAndIngestResponse, tags=["Legal Documents"])
 def ingest_legal_documents(
     payload: IngestRequest | None = Body(default=None),
+    current_user: UserORM | None = Depends(get_current_user_optional),
     db: Session = Depends(get_db),
 ) -> ScanAndIngestResponse:
+    _guard_write_access(current_user)
     req = payload or IngestRequest()
+    actor = current_user.username if current_user else "system"
     if req.file_path:
         try:
             target = legal_ingestion_service.resolve_target_file(req.file_path)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-        res = legal_ingestion_service.ingest_file(db, target, allow_update=req.allow_update)
+        res = legal_ingestion_service.ingest_file(
+            db,
+            target,
+            allow_update=req.allow_update,
+            actor_user_id=current_user.id if current_user else None,
+            actor_username=actor,
+        )
         return ScanAndIngestResponse(
             directory=legal_ingestion_service._normalize_rel_path(legal_ingestion_service.documents_dir),
             total_files_found=1,
@@ -395,6 +465,7 @@ def ingest_legal_documents(
         db,
         auto_ingest=True,
         allow_update=req.allow_update,
+        actor_username=actor,
     )
 
 
@@ -402,40 +473,143 @@ def ingest_legal_documents(
 async def upload_legal_document_file(
     file: UploadFile = File(...),
     allow_update: bool = Query(default=False),
+    target_document_id: str | None = Form(default=None),
+    title: str | None = Form(default=None),
+    document_number: str | None = Form(default=None),
+    document_type: str | None = Form(default=None),
+    issuing_authority: str | None = Form(default=None),
+    issue_date: str | None = Form(default=None),
+    effective_date: str | None = Form(default=None),
+    expiry_date: str | None = Form(default=None),
+    status: str | None = Form(default=None),
+    source: str | None = Form(default=None),
+    change_note: str | None = Form(default=None),
+    current_user: UserORM | None = Depends(get_current_user_optional),
     db: Session = Depends(get_db),
 ) -> IngestionFileResult:
     """
-    Tải lên một tệp văn bản pháp luật (.doc, .docx, .pdf, .txt, .json).
-    Tự động chuyển đổi .doc/.docx/.pdf sang UTF-8 .txt chuẩn hóa trước khi nạp DB & Qdrant.
+    Tải lên một tệp văn bản pháp luật (.doc, .docx, .pdf, .txt, .json) kèm xác nhận metadata pháp lý.
+    - Tự động chuyển đổi .doc/.docx/.pdf sang UTF-8 .txt chuẩn hóa.
+    - Tạo Version 1 (nếu tài liệu mới) hoặc tạo Version N+1 bất biến (nếu cập nhật tài liệu đã có).
+    - Không bao giờ ghi đè tệp vật lý cũ.
     """
+    _guard_write_access(current_user)
+    actor_name = current_user.username if current_user else "system"
+    actor_id = current_user.id if current_user else None
+
+    overrides: dict[str, Any] = {
+        k: v
+        for k, v in {
+            "title": title,
+            "document_number": document_number,
+            "document_type": document_type,
+            "issuing_authority": issuing_authority,
+            "issue_date": issue_date,
+            "effective_date": effective_date,
+            "expiry_date": expiry_date,
+            "status": status,
+            "source": source,
+        }.items()
+        if v is not None and str(v).strip()
+    }
+
     try:
-        content = await file.read()
-        converted = convert_uploaded_document(file.filename or "legal_document.txt", content)
+        raw_bytes = await file.read()
+        raw_name = file.filename or "legal_document.txt"
+        converted = convert_uploaded_document(raw_name, raw_bytes)
         res = legal_ingestion_service.save_uploaded_legal_file(
             db,
             filename=converted.target_filename,
             content=converted.target_bytes,
-            allow_update=allow_update,
+            allow_update=allow_update or bool(target_document_id),
+            target_document_id=target_document_id.strip() if target_document_id and target_document_id.strip() else None,
+            metadata_overrides=overrides or None,
+            change_note=(change_note or "").strip(),
+            actor_user_id=actor_id,
+            actor_username=actor_name,
+            original_filename=raw_name,
+            original_bytes=raw_bytes,
         )
         if converted.converted and res.status == "success":
             res.message = f"[Đã tự chuyển đổi {converted.original_ext} → .txt] {res.message}"
+
+        log_activity(
+            db,
+            user=current_user,
+            action="create_version" if res.action == "updated" else "upload_document",
+            resource="legal_document",
+            target_id=res.document_id,
+            result_status=res.status,
+            detail=res.message,
+            commit=True,
+        )
         return res
     except (DocumentConversionError, LegalDocumentParseError) as exc:
+        log_activity(
+            db,
+            user=current_user,
+            action="upload_document",
+            resource="legal_document",
+            target_id=target_document_id,
+            result_status="error",
+            detail=f"Lỗi tải tệp '{file.filename}': {exc}",
+            commit=True,
+        )
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post(
+    "/api/legal-documents/{document_id}/versions",
+    response_model=IngestionFileResult,
+    tags=["Data Versioning"],
+)
+async def upload_new_document_version(
+    document_id: str,
+    file: UploadFile = File(...),
+    title: str | None = Form(default=None),
+    document_number: str | None = Form(default=None),
+    document_type: str | None = Form(default=None),
+    issuing_authority: str | None = Form(default=None),
+    issue_date: str | None = Form(default=None),
+    effective_date: str | None = Form(default=None),
+    expiry_date: str | None = Form(default=None),
+    status: str | None = Form(default=None),
+    source: str | None = Form(default=None),
+    change_note: str | None = Form(default=None),
+    current_user: UserORM | None = Depends(get_current_user_optional),
+    db: Session = Depends(get_db),
+) -> IngestionFileResult:
+    """Tải lên bản cập nhật cho một tài liệu đã tồn tại -> tự động tạo Version N+1 bất biến, giữ nguyên Version cũ."""
+    return await upload_legal_document_file(
+        file=file,
+        allow_update=True,
+        target_document_id=document_id,
+        title=title,
+        document_number=document_number,
+        document_type=document_type,
+        issuing_authority=issuing_authority,
+        issue_date=issue_date,
+        effective_date=effective_date,
+        expiry_date=expiry_date,
+        status=status,
+        source=source,
+        change_note=change_note or "Cập nhật phiên bản tài liệu mới",
+        current_user=current_user,
+        db=db,
+    )
 
 
 @router.post("/api/legal-documents/upload-folder", response_model=FolderUploadResponse, tags=["Legal Documents"])
 async def upload_legal_documents_folder(
     files: list[UploadFile] = File(...),
     allow_update: bool = Query(default=False),
+    current_user: UserORM | None = Depends(get_current_user_optional),
     db: Session = Depends(get_db),
 ) -> FolderUploadResponse:
-    """
-    Upload cả thư mục gốc chứa nhiều loại tệp (.doc, .docx, .pdf, .txt, .json và tệp khác):
-    - Tự động lọc bỏ tệp rác/tệp tạm (~$*, Thumbs.db, ảnh, bảng tính...).
-    - Tự động trích xuất và chuẩn hóa .doc / .docx / .pdf sang .txt UTF-8.
-    - Nạp vào DB, chống trùng SHA-256 và đồng bộ vector lên Qdrant trong một lượt bấm duy nhất.
-    """
+    _guard_write_access(current_user)
+    actor_name = current_user.username if current_user else "system"
+    actor_id = current_user.id if current_user else None
+
     items: list[FolderUploadFileItem] = []
     supported_count = 0
     filtered_out_count = 0
@@ -476,6 +650,10 @@ async def upload_legal_documents_folder(
                 filename=conv.target_filename,
                 content=conv.target_bytes,
                 allow_update=allow_update,
+                actor_user_id=actor_id,
+                actor_username=actor_name,
+                original_filename=raw_name,
+                original_bytes=content,
             )
 
             if ing.action == "ingested":
@@ -498,6 +676,8 @@ async def upload_legal_documents_folder(
                     converter_used=conv.converter_used,
                     converted=conv.converted,
                     document_id=ing.document_id,
+                    version_id=ing.version_id,
+                    version_number=ing.version_number,
                     title=ing.title,
                     action=ing.action if ing.action != "detected_new" else "ingested",  # type: ignore[arg-type]
                     status=ing.status,
@@ -522,9 +702,18 @@ async def upload_legal_documents_folder(
         f"Đã xử lý {len(files)} tệp trong thư mục: "
         f"lọc hợp lệ {supported_count} (tự chuyển đổi {converted_count} tệp .doc/.docx/.pdf), "
         f"tự bỏ qua {filtered_out_count} tệp không phải văn bản | "
-        f"Nạp mới {ingested_count}, cập nhật {updated_count}, trùng lặp {skipped_dup_count}, "
+        f"Nạp mới {ingested_count}, phiên bản mới {updated_count}, trùng lặp {skipped_dup_count}, "
         f"xung đột {conflict_count}, lỗi {error_count}."
     )
+    if current_user:
+        log_activity(
+            db,
+            user=current_user,
+            action="upload_folder",
+            resource="legal_documents",
+            detail=summary,
+            commit=True,
+        )
     return FolderUploadResponse(
         total_received=len(files),
         supported_count=supported_count,
@@ -543,9 +732,10 @@ async def upload_legal_documents_folder(
 @router.post("/api/legal-documents/create", response_model=IngestionFileResult, tags=["Legal Documents"])
 def create_legal_document_json(
     payload: LegalDocumentCreateTextRequest,
+    current_user: UserORM | None = Depends(get_current_user_optional),
     db: Session = Depends(get_db),
 ) -> IngestionFileResult:
-    """Cho phép quản trị viên thêm trực tiếp văn bản pháp luật có metadata chuẩn dưới dạng JSON và đồng bộ Qdrant."""
+    _guard_write_access(current_user)
     safe_stem = Path(payload.filename).stem
     target_filename = f"{safe_stem}.json"
     doc_json = {
@@ -562,55 +752,274 @@ def create_legal_document_json(
     }
     raw_bytes = json.dumps(doc_json, ensure_ascii=False, indent=2).encode("utf-8")
     try:
-        return legal_ingestion_service.save_uploaded_legal_file(
+        res = legal_ingestion_service.save_uploaded_legal_file(
             db,
             filename=target_filename,
             content=raw_bytes,
-            allow_update=payload.allow_update,
+            allow_update=payload.allow_update or bool(payload.target_document_id),
+            target_document_id=payload.target_document_id,
+            change_note=payload.change_note or "",
+            actor_user_id=current_user.id if current_user else None,
+            actor_username=current_user.username if current_user else "system",
         )
+        if current_user:
+            log_activity(
+                db,
+                user=current_user,
+                action="create_version" if res.action == "updated" else "create_document",
+                resource="legal_document",
+                target_id=res.document_id,
+                result_status=res.status,
+                detail=res.message,
+                commit=True,
+            )
+        return res
     except LegalDocumentParseError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.post("/api/legal-documents/resync-failed", response_model=ScanAndIngestResponse, tags=["Legal Documents"])
-def resync_failed_legal_documents(db: Session = Depends(get_db)) -> ScanAndIngestResponse:
-    """Đồng bộ lại tất cả văn bản đang bị lỗi/chờ đồng bộ Qdrant."""
-    return legal_ingestion_service.resync_failed_documents(db)
+def resync_failed_legal_documents(
+    current_user: UserORM | None = Depends(get_current_user_optional),
+    db: Session = Depends(get_db),
+) -> ScanAndIngestResponse:
+    _guard_write_access(current_user)
+    actor = current_user.username if current_user else "admin"
+    res = legal_ingestion_service.resync_failed_documents(db, actor_username=actor)
+    if current_user:
+        log_activity(
+            db,
+            user=current_user,
+            action="resync_failed_documents",
+            resource="legal_documents",
+            detail=res.message,
+            commit=True,
+        )
+    return res
 
 
 @router.get("/api/legal-documents/{document_id}", response_model=LegalDocumentDetailResponse, tags=["Legal Documents"])
 def get_legal_document_detail(
     document_id: str,
+    version_id: str | None = Query(default=None),
     db: Session = Depends(get_db),
 ) -> LegalDocumentDetailResponse:
-    detail = legal_ingestion_service.get_document_detail(db, document_id)
+    detail = legal_ingestion_service.get_document_detail(db, document_id, version_id=version_id)
     if detail is None:
         raise HTTPException(status_code=404, detail="Không tìm thấy văn bản pháp luật.")
     return detail
+
+
+@router.get(
+    "/api/legal-documents/{document_id}/versions",
+    response_model=DocumentVersionListResponse,
+    tags=["Data Versioning"],
+)
+def get_legal_document_versions(
+    document_id: str,
+    db: Session = Depends(get_db),
+) -> DocumentVersionListResponse:
+    res = legal_ingestion_service.list_document_versions(db, document_id)
+    if res is None:
+        raise HTTPException(status_code=404, detail="Không tìm thấy văn bản pháp luật.")
+    return res
+
+
+@router.get(
+    "/api/legal-documents/{document_id}/versions/compare",
+    response_model=DocumentVersionCompareResponse,
+    tags=["Data Versioning"],
+)
+def compare_legal_document_versions(
+    document_id: str,
+    base_version_id: str = Query(..., description="Mã phiên bản gốc (vd: DOC-xxx-V001)"),
+    target_version_id: str = Query(..., description="Mã phiên bản đối chiếu (vd: DOC-xxx-V002)"),
+    db: Session = Depends(get_db),
+) -> DocumentVersionCompareResponse:
+    try:
+        res = legal_ingestion_service.compare_versions(db, document_id, base_version_id, target_version_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if res is None:
+        raise HTTPException(status_code=404, detail="Không tìm thấy văn bản pháp luật.")
+    return res
+
+
+@router.post(
+    "/api/legal-documents/{document_id}/versions/{version_id}/restore",
+    response_model=DocumentVersionRestoreResponse,
+    tags=["Data Versioning"],
+)
+def restore_legal_document_version(
+    document_id: str,
+    version_id: str,
+    payload: DocumentVersionRestoreRequest | None = Body(default=None),
+    current_user: UserORM | None = Depends(get_current_user_optional),
+    db: Session = Depends(get_db),
+) -> DocumentVersionRestoreResponse:
+    _guard_write_access(current_user)
+    req = payload or DocumentVersionRestoreRequest()
+    actor = current_user.username if current_user else "admin"
+    try:
+        res = legal_ingestion_service.restore_version(
+            db,
+            document_id=document_id,
+            target_version_id=version_id,
+            reason=req.reason,
+            actor_username=actor,
+        )
+        log_activity(
+            db,
+            user=current_user,
+            action="restore_version",
+            resource="document_version",
+            target_id=version_id,
+            detail=res.message,
+            commit=True,
+        )
+        return res
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except (ValueError, QdrantConnectionError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post(
+    "/api/legal-documents/{document_id}/versions/{version_id}/retry",
+    response_model=IngestionFileResult,
+    tags=["Data Versioning"],
+)
+def retry_failed_document_version(
+    document_id: str,
+    version_id: str,
+    current_user: UserORM | None = Depends(get_current_user_optional),
+    db: Session = Depends(get_db),
+) -> IngestionFileResult:
+    _guard_write_access(current_user)
+    actor = current_user.username if current_user else "admin"
+    try:
+        res = legal_ingestion_service.retry_failed_version(
+            db,
+            document_id=document_id,
+            version_id=version_id,
+            actor_username=actor,
+        )
+        log_activity(
+            db,
+            user=current_user,
+            action="retry_version",
+            resource="document_version",
+            target_id=version_id,
+            result_status=res.status,
+            detail=res.message,
+            commit=True,
+        )
+        return res
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except (LegalDocumentParseError, ValueError, QdrantConnectionError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/api/legal-documents/{document_id}/download", tags=["Data Versioning"])
+def download_current_document_file(
+    document_id: str,
+    db: Session = Depends(get_db),
+):
+    resolved = legal_ingestion_service.resolve_version_download_path(db, document_id, version_id=None)
+    if resolved is None:
+        raise HTTPException(status_code=404, detail="Không tìm thấy tệp văn bản để tải xuống.")
+    fpath, dl_name = resolved
+    return FileResponse(path=str(fpath), filename=dl_name, media_type="application/octet-stream")
+
+
+@router.get("/api/legal-documents/{document_id}/versions/{version_id}/download", tags=["Data Versioning"])
+def download_specific_version_file(
+    document_id: str,
+    version_id: str,
+    db: Session = Depends(get_db),
+):
+    resolved = legal_ingestion_service.resolve_version_download_path(db, document_id, version_id=version_id)
+    if resolved is None:
+        raise HTTPException(status_code=404, detail="Không tìm thấy tệp của phiên bản yêu cầu.")
+    fpath, dl_name = resolved
+    return FileResponse(path=str(fpath), filename=dl_name, media_type="application/octet-stream")
+
+
+@router.put("/api/legal-documents/{document_id}/legal-status", response_model=LegalDocumentSummary, tags=["Legal Documents"])
+def update_legal_document_validity_status(
+    document_id: str,
+    payload: LegalStatusUpdateRequest,
+    current_user: UserORM | None = Depends(get_current_user_optional),
+    db: Session = Depends(get_db),
+) -> LegalDocumentSummary:
+    _guard_write_access(current_user)
+    actor = current_user.username if current_user else "admin"
+    try:
+        updated = legal_ingestion_service.update_legal_status(
+            db,
+            document_id,
+            legal_status=payload.legal_status,
+            effective_date=payload.effective_date,
+            expiry_date=payload.expiry_date,
+            note=payload.note,
+            actor_username=actor,
+        )
+    except LegalDocumentParseError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if updated is None:
+        raise HTTPException(status_code=404, detail="Không tìm thấy văn bản pháp luật.")
+    log_activity(
+        db,
+        user=current_user,
+        action="update_legal_status",
+        resource="legal_document",
+        target_id=document_id,
+        detail=f"Đổi trạng thái pháp lý của '{updated.title}' sang '{payload.legal_status}' ({payload.note}).",
+        commit=True,
+    )
+    return updated
 
 
 @router.put("/api/legal-documents/{document_id}", response_model=LegalDocumentSummary, tags=["Legal Documents"])
 def update_legal_document_metadata(
     document_id: str,
     payload: LegalDocumentUpdateRequest,
+    current_user: UserORM | None = Depends(get_current_user_optional),
     db: Session = Depends(get_db),
 ) -> LegalDocumentSummary:
+    _guard_write_access(current_user)
+    actor = current_user.username if current_user else "admin"
     updated = legal_ingestion_service.update_document_metadata(
         db,
         document_id,
         payload.model_dump(exclude_none=True),
+        actor_username=actor,
     )
     if updated is None:
         raise HTTPException(status_code=404, detail="Không tìm thấy văn bản pháp luật.")
+    if current_user:
+        log_activity(
+            db,
+            user=current_user,
+            action="update_document_metadata",
+            resource="legal_document",
+            target_id=document_id,
+            detail=f"Cập nhật metadata văn bản '{updated.title}'.",
+            commit=True,
+        )
     return updated
 
 
 @router.post("/api/legal-documents/{document_id}/reingest", response_model=IngestionFileResult, tags=["Legal Documents"])
 def reingest_legal_document(
     document_id: str,
+    current_user: UserORM | None = Depends(get_current_user_optional),
     db: Session = Depends(get_db),
 ) -> IngestionFileResult:
-    res = legal_ingestion_service.reingest_document(db, document_id)
+    _guard_write_access(current_user)
+    actor = current_user.username if current_user else "admin"
+    res = legal_ingestion_service.reingest_document(db, document_id, actor_username=actor)
     if res is None:
         raise HTTPException(status_code=404, detail="Không tìm thấy văn bản pháp luật.")
     return res
@@ -623,11 +1032,18 @@ def reingest_legal_document(
 )
 def get_legal_document_chunks(
     document_id: str,
+    version_id: str | None = Query(default=None),
     search: str | None = Query(default=None),
     article: str | None = Query(default=None),
     db: Session = Depends(get_db),
 ) -> LegalDocumentChunksResponse:
-    res = legal_ingestion_service.get_document_chunks(db, document_id, search=search, article=article)
+    res = legal_ingestion_service.get_document_chunks(
+        db,
+        document_id,
+        version_id=version_id,
+        search=search,
+        article=article,
+    )
     if res is None:
         raise HTTPException(status_code=404, detail="Không tìm thấy văn bản pháp luật.")
     return res
@@ -637,18 +1053,32 @@ def get_legal_document_chunks(
 def delete_legal_document(
     document_id: str,
     delete_source_file: bool = Query(default=False),
+    current_user: UserORM | None = Depends(get_current_user_optional),
     db: Session = Depends(get_db),
 ) -> dict:
+    _guard_write_access(current_user)
+    actor = current_user.username if current_user else "admin"
     try:
         res = legal_ingestion_service.delete_document(
             db,
             document_id,
             delete_source_file=delete_source_file,
+            actor_username=actor,
         )
     except QdrantConnectionError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     if res is None:
         raise HTTPException(status_code=404, detail="Không tìm thấy văn bản pháp luật cần xóa.")
+    if current_user:
+        log_activity(
+            db,
+            user=current_user,
+            action="delete_document",
+            resource="legal_document",
+            target_id=document_id,
+            detail=f"Xóa văn bản '{res.get('title', document_id)}'.",
+            commit=True,
+        )
     return res
 
 
@@ -663,7 +1093,7 @@ def get_documents(
 
 
 # ---------------------------------------------------------------------------
-# RAG Endpoints (Tích hợp module của Nguyễn Thanh Hiền)
+# RAG Endpoints
 # ---------------------------------------------------------------------------
 @router.post("/api/rag/search", response_model=RagSearchResponse, tags=["RAG"])
 def rag_search(payload: RagSearchRequest) -> RagSearchResponse:
@@ -673,15 +1103,18 @@ def rag_search(payload: RagSearchRequest) -> RagSearchResponse:
         query=payload.query,
         top_k=payload.top_k,
         score_threshold=payload.score_threshold,
+        as_of_date=payload.as_of_date,
+        version_id=payload.version_id,
     )
 
 
 @router.post("/api/rag/ingest", response_model=ScanAndIngestResponse, tags=["RAG"])
 def rag_ingest(
     payload: IngestRequest | None = Body(default=None),
+    current_user: UserORM | None = Depends(get_current_user_optional),
     db: Session = Depends(get_db),
 ) -> ScanAndIngestResponse:
-    return ingest_legal_documents(payload=payload, db=db)
+    return ingest_legal_documents(payload=payload, current_user=current_user, db=db)
 
 
 @router.get("/api/rag/status", response_model=LegalDocumentsStatsResponse, tags=["RAG"])
@@ -690,7 +1123,7 @@ def rag_status(db: Session = Depends(get_db)) -> LegalDocumentsStatsResponse:
 
 
 # ---------------------------------------------------------------------------
-# Agent Endpoints (Tích hợp module của Đặng Thị Ngọc Ánh)
+# Agent Endpoints
 # ---------------------------------------------------------------------------
 @router.post("/api/agent/analyze", response_model=AgentAnalyzeResponse, tags=["Agent"])
 def agent_analyze(payload: AgentAnalyzeRequest) -> AgentAnalyzeResponse:
@@ -716,7 +1149,7 @@ def agent_status(db: Session = Depends(get_db)) -> dict:
         "pipeline_stages": [
             "Query Analysis",
             "Legal Issue Decomposition",
-            "Retrieval",
+            "Retrieval (Active Versions)",
             "Legal Analysis",
             "Citation Validation",
             "Self-Correction",
@@ -769,6 +1202,7 @@ def get_citation_report(db: Session = Depends(get_db)) -> CitationReportResponse
     valid = sum(1 for r in rows if r.validation_status == "PASS")
     invalid = sum(1 for r in rows if r.validation_status == "FAIL")
     insufficient = sum(1 for r in rows if r.validation_status == "UNVERIFIED")
+    needs_rev = sum(1 for r in rows if r.validation_status == "NEEDS_REVIEW")
     mock_cnt = sum(1 for r in rows if r.is_mock)
     live_cnt = total - mock_cnt
 
@@ -783,6 +1217,7 @@ def get_citation_report(db: Session = Depends(get_db)) -> CitationReportResponse
         valid_count=valid,
         invalid_count=invalid,
         insufficient_count=insufficient,
+        needs_review_count=needs_rev,
         self_correction_runs=sc_runs,
         total_self_correction_attempts=sc_total,
         pass_rate=pass_rate,

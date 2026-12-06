@@ -31,6 +31,7 @@ from backend.app.schemas.legal import (
     PipelineTraceStep,
     ProcessingStatusInfo,
     SelfCorrectionInfo,
+    StructuredAnswerSections,
     ValidationDetailItem,
 )
 from backend.app.services.ai_integration import enrich_chat_response
@@ -64,6 +65,7 @@ def process_chat(
             request=request,
             max_attempts=max_attempts,
         )
+        response.as_of_date = request.as_of_date
     else:
         retriever = legal_ingestion_service.get_retriever()
         orchestrator = LegalAgentOrchestrator(
@@ -78,17 +80,19 @@ def process_chat(
             response = orchestrator.run_live(
                 question=request.question,
                 conversation_id=request.conversation_id,
+                as_of_date=request.as_of_date,
             )
         except Exception as exc:
             error_message = str(exc)
             raise
 
-    # Bổ sung hợp đồng API Mục 5.1 + tiến trình 7 bước thật + kiểm chứng 6 tiêu chí
     response = enrich_chat_response(db, response)
 
     structured_payload = {
+        "as_of_date": response.as_of_date,
         "conclusion": response.conclusion,
         "explanation": response.explanation,
+        "structured_sections": response.structured_sections.model_dump(),
         "limitations": response.limitations,
         "verification_label": response.verification_label,
         "validation_details": [v.model_dump() for v in response.validation_details],
@@ -98,7 +102,6 @@ def process_chat(
     now = response.created_at or datetime.now(timezone.utc)
     user_id = current_user.id if current_user else None
 
-    # Lưu lịch sử tra cứu vào DB
     history_row = QueryHistoryORM(
         id=response.request_id,
         conversation_id=response.conversation_id,
@@ -118,7 +121,6 @@ def process_chat(
     )
     db.add(history_row)
 
-    # Lưu nhật ký thực thi Agent cho Admin Portal
     db.add(
         AgentRunLogORM(
             id=f"AGT-{uuid.uuid4().hex[:10].upper()}",
@@ -163,13 +165,16 @@ def process_chat(
 
 def _row_to_chat_response(row: QueryHistoryORM) -> ChatResponse:
     structured = json.loads(row.structured_result_json or "{}")
+    sections_raw = structured.get("structured_sections") or {}
     resp = ChatResponse(
         request_id=row.id,
         conversation_id=row.conversation_id,
         question=row.question,
+        as_of_date=structured.get("as_of_date"),
         answer=row.answer,
         conclusion=structured.get("conclusion", ""),
         explanation=structured.get("explanation", ""),
+        structured_sections=StructuredAnswerSections(**sections_raw) if sections_raw else StructuredAnswerSections(),
         limitations=structured.get("limitations", []),
         verification_label=structured.get("verification_label", "Chưa đủ bằng chứng"),
         validation_details=[
@@ -191,20 +196,45 @@ def _row_to_chat_response(row: QueryHistoryORM) -> ChatResponse:
     return resp
 
 
+def _verify_row_ownership(row: QueryHistoryORM, current_user: UserORM | None) -> None:
+    """
+    Kiểm tra chặt quyền sở hữu lịch sử tra cứu (Mục 5.3 & Mục 10):
+    - Bản ghi gắn với tài khoản (`row.user_id is not None`) chỉ được xem/xóa bởi chính chủ tài khoản đó hoặc Admin.
+    - Người dùng đã đăng nhập (`role == 'user'`) cũng không được mở bản ghi của người dùng khác.
+    """
+    if current_user is not None and current_user.role == "admin":
+        return
+    if row.user_id is not None:
+        if current_user is None or row.user_id != current_user.id:
+            raise PermissionError("Bạn không có quyền truy cập lịch sử tra cứu của tài khoản khác.")
+
+
 def list_history(
     db: Session,
     search: str | None = None,
     limit: int = 100,
     current_user: UserORM | None = None,
+    all_users_for_admin: bool = False,
 ) -> list[HistorySummary]:
-    stmt = select(QueryHistoryORM).order_by(desc(QueryHistoryORM.created_at)).limit(limit)
-    if current_user is not None and current_user.role != "admin":
+    if current_user is not None:
+        if current_user.role == "admin" and all_users_for_admin:
+            stmt = select(QueryHistoryORM).order_by(desc(QueryHistoryORM.created_at)).limit(limit)
+        else:
+            # Người dùng đã đăng nhập chỉ thấy đúng lịch sử của tài khoản mình
+            stmt = (
+                select(QueryHistoryORM)
+                .where(QueryHistoryORM.user_id == current_user.id)
+                .order_by(desc(QueryHistoryORM.created_at))
+                .limit(limit)
+            )
+    else:
         stmt = (
             select(QueryHistoryORM)
-            .where((QueryHistoryORM.user_id == current_user.id) | (QueryHistoryORM.user_id.is_(None)))
+            .where(QueryHistoryORM.user_id.is_(None))
             .order_by(desc(QueryHistoryORM.created_at))
             .limit(limit)
         )
+
     rows = db.execute(stmt).scalars().all()
     if search and search.strip():
         term = search.strip().lower()
@@ -240,9 +270,18 @@ def list_conversations(
     search: str | None = None,
     current_user: UserORM | None = None,
 ) -> list[ConversationSummary]:
-    stmt = select(QueryHistoryORM).order_by(desc(QueryHistoryORM.created_at))
-    if current_user is not None and current_user.role != "admin":
-        stmt = stmt.where((QueryHistoryORM.user_id == current_user.id) | (QueryHistoryORM.user_id.is_(None)))
+    if current_user is not None:
+        stmt = (
+            select(QueryHistoryORM)
+            .where(QueryHistoryORM.user_id == current_user.id)
+            .order_by(desc(QueryHistoryORM.created_at))
+        )
+    else:
+        stmt = (
+            select(QueryHistoryORM)
+            .where(QueryHistoryORM.user_id.is_(None))
+            .order_by(desc(QueryHistoryORM.created_at))
+        )
     rows = db.execute(stmt).scalars().all()
 
     grouped: dict[str, list[QueryHistoryORM]] = defaultdict(list)
@@ -278,12 +317,18 @@ def list_conversations(
     return summaries
 
 
-def get_conversation_messages(db: Session, conversation_id: str) -> list[ChatResponse]:
+def get_conversation_messages(
+    db: Session,
+    conversation_id: str,
+    current_user: UserORM | None = None,
+) -> list[ChatResponse]:
     rows = db.execute(
         select(QueryHistoryORM)
         .where((QueryHistoryORM.conversation_id == conversation_id) | (QueryHistoryORM.id == conversation_id))
         .order_by(QueryHistoryORM.created_at)
     ).scalars().all()
+    for r in rows:
+        _verify_row_ownership(r, current_user)
     return [_row_to_chat_response(r) for r in rows]
 
 
@@ -300,9 +345,8 @@ def delete_conversation(
     if not rows:
         return 0
 
-    if current_user is not None and current_user.role != "admin":
-        if any(r.user_id is not None and r.user_id != current_user.id for r in rows):
-            raise PermissionError("Bạn không có quyền xóa cuộc hội thoại của người dùng khác.")
+    for r in rows:
+        _verify_row_ownership(r, current_user)
 
     req_ids = [r.id for r in rows]
     db.query(CitationRecordORM).filter(CitationRecordORM.request_id.in_(req_ids)).delete(synchronize_session=False)
@@ -314,10 +358,15 @@ def delete_conversation(
     return len(rows)
 
 
-def get_history_detail(db: Session, item_id: str) -> ChatResponse | None:
+def get_history_detail(
+    db: Session,
+    item_id: str,
+    current_user: UserORM | None = None,
+) -> ChatResponse | None:
     row = db.get(QueryHistoryORM, item_id)
     if row is None:
         return None
+    _verify_row_ownership(row, current_user)
     return _row_to_chat_response(row)
 
 
@@ -329,9 +378,7 @@ def delete_history_item(
     row = db.get(QueryHistoryORM, item_id)
     if row is None:
         return False
-    if current_user is not None and current_user.role != "admin":
-        if row.user_id is not None and row.user_id != current_user.id:
-            raise PermissionError("Bạn không có quyền xóa bản ghi lịch sử của người dùng khác.")
+    _verify_row_ownership(row, current_user)
     db.query(CitationRecordORM).filter(CitationRecordORM.request_id == item_id).delete()
     db.query(AgentRunLogORM).filter(AgentRunLogORM.request_id == item_id).delete()
     db.query(ChatFeedbackORM).filter(ChatFeedbackORM.request_id == item_id).delete()
@@ -341,29 +388,24 @@ def delete_history_item(
 
 
 def clear_all_history(db: Session, current_user: UserORM | None = None) -> int:
-    if current_user is not None and current_user.role != "admin":
+    if current_user is not None:
         rows = db.execute(
-            select(QueryHistoryORM).where(
-                (QueryHistoryORM.user_id == current_user.id) | (QueryHistoryORM.user_id.is_(None))
-            )
+            select(QueryHistoryORM).where(QueryHistoryORM.user_id == current_user.id)
         ).scalars().all()
-        req_ids = [r.id for r in rows]
-        if req_ids:
-            db.query(CitationRecordORM).filter(CitationRecordORM.request_id.in_(req_ids)).delete(synchronize_session=False)
-            db.query(AgentRunLogORM).filter(AgentRunLogORM.request_id.in_(req_ids)).delete(synchronize_session=False)
-            db.query(ChatFeedbackORM).filter(ChatFeedbackORM.request_id.in_(req_ids)).delete(synchronize_session=False)
-            for r in rows:
-                db.delete(r)
-            db.commit()
-        return len(rows)
+    else:
+        rows = db.execute(
+            select(QueryHistoryORM).where(QueryHistoryORM.user_id.is_(None))
+        ).scalars().all()
 
-    count = db.query(QueryHistoryORM).count()
-    db.query(CitationRecordORM).delete()
-    db.query(AgentRunLogORM).delete()
-    db.query(ChatFeedbackORM).delete()
-    db.query(QueryHistoryORM).delete()
-    db.commit()
-    return count
+    req_ids = [r.id for r in rows]
+    if req_ids:
+        db.query(CitationRecordORM).filter(CitationRecordORM.request_id.in_(req_ids)).delete(synchronize_session=False)
+        db.query(AgentRunLogORM).filter(AgentRunLogORM.request_id.in_(req_ids)).delete(synchronize_session=False)
+        db.query(ChatFeedbackORM).filter(ChatFeedbackORM.request_id.in_(req_ids)).delete(synchronize_session=False)
+        for r in rows:
+            db.delete(r)
+        db.commit()
+    return len(rows)
 
 
 def submit_chat_feedback(

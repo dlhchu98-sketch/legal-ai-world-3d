@@ -11,13 +11,14 @@ window.LegalApp = window.LegalApp || {};
   const { esc, fmtDate, statusBadge, api, toast } = ns;
 
   ns.USER_NAV = [
-    { id: 'home', label: 'Trang chủ', icon: 'home', subtitle: 'Khám phá lĩnh vực pháp luật và đặt câu hỏi tra cứu nhanh' },
-    { id: 'chat', label: 'Trợ lý pháp luật', icon: 'message-square-text', subtitle: 'Hỏi đáp pháp luật nhiều lượt với RAG, Agent và Citation Validator' },
+    { id: 'home', label: 'Trang chủ', icon: 'home', subtitle: 'Giới thiệu nền tảng, lĩnh vực pháp luật phổ biến và bắt đầu tra cứu' },
+    { id: 'chat', label: 'Trợ lý pháp luật', icon: 'message-square-text', subtitle: 'Đặt câu hỏi tự nhiên, đối chiếu đa văn bản với RAG, Agent và Citation Validator' },
     { id: 'process', label: 'Theo dõi quá trình xử lý', icon: 'git-branch', subtitle: 'Tiến trình 7 bước thật từ Backend (không giả lập trạng thái)' },
-    { id: 'result', label: 'Kết quả tra cứu', icon: 'file-check-2', subtitle: 'Cấu trúc kết luận pháp lý chuẩn A–E kèm căn cứ và kiểm chứng' },
-    { id: 'documents', label: 'Tra cứu văn bản pháp luật', icon: 'book-open-text', subtitle: 'Tìm kiếm, lọc và xem toàn văn các Điều/Khoản/Điểm văn bản' },
-    { id: 'history', label: 'Lịch sử tra cứu', icon: 'history', subtitle: 'Xem lại các cuộc hội thoại, tóm tắt và tiếp tục tra cứu' },
+    { id: 'result', label: 'Kết quả tra cứu', icon: 'file-check-2', subtitle: 'Cấu trúc kết luận pháp lý chuẩn kèm bảng kiểm chứng 6 tiêu chí' },
+    { id: 'documents', label: 'Tra cứu văn bản pháp luật', icon: 'book-open-text', subtitle: 'Tìm kiếm, lọc và xem toàn văn các Điều/Khoản/Điểm văn bản đang hoạt động' },
+    { id: 'history', label: 'Lịch sử tra cứu', icon: 'history', subtitle: 'Xem lại hội thoại cá nhân, nguồn pháp lý và quản lý lịch sử tra cứu' },
     { id: 'saved', label: 'Văn bản đã lưu', icon: 'bookmark', subtitle: 'Văn bản yêu thích, điều khoản và câu trả lời đã lưu' },
+    { id: 'about', label: 'Giới thiệu', icon: 'info', subtitle: 'Mục tiêu dự án, công nghệ RAG & Agent, cơ chế Citation Validator và giới hạn pháp lý' },
     { id: 'account', label: 'Tài khoản', icon: 'user-circle', subtitle: 'Đăng nhập, đăng ký, thông tin cá nhân và đổi mật khẩu' },
   ];
 
@@ -148,11 +149,14 @@ window.LegalApp = window.LegalApp || {};
           <section class="rounded-xl bg-amber-50 border border-amber-200 p-5 space-y-2">
             <h3 class="text-sm font-bold text-amber-900 flex items-center gap-2">
               <i data-lucide="alert-triangle" class="w-4 h-4 text-amber-600"></i>
-              <span>Cảnh báo giới hạn của AI pháp lý</span>
+              <span>Cảnh báo pháp lý & Phạm vi hỗ trợ</span>
             </h3>
-            <p class="text-xs text-amber-900/90 leading-relaxed">
-              Hệ thống <strong>chỉ hỗ trợ tra cứu, tổng hợp và dẫn nguồn pháp luật</strong>, không thay thế tư vấn pháp lý chính thức của luật sư hoặc cơ quan nhà nước có thẩm quyền.
+            <p class="text-xs text-amber-900 font-semibold leading-relaxed">
+              "Hệ thống hỗ trợ tra cứu và tham khảo thông tin pháp luật, không thay thế tư vấn pháp lý chính thức từ luật sư hoặc cơ quan có thẩm quyền."
+            </p>
+            <p class="text-xs text-amber-900/85 leading-relaxed">
               Khi kho dữ liệu chưa có văn bản phù hợp hoặc đang chạy chế độ <strong>DEMO</strong>, hệ thống sẽ báo rõ <em>Chưa đủ bằng chứng</em> và tuyệt đối không tự bịa số hiệu hay điều luật.
+              <button onclick="window.LegalApp.navigate('about')" class="underline font-semibold ml-1">Tìm hiểu thêm về kiến trúc hệ thống →</button>
             </p>
           </section>
         </div>
@@ -295,13 +299,23 @@ window.LegalApp = window.LegalApp || {};
             <!-- Chat Composer -->
             <div class="border-t border-slate-100 pt-3 space-y-2.5">
               <textarea id="chatInput" rows="3"
-                placeholder="Nhập câu hỏi pháp luật của bạn (Enter + Ctrl để gửi)..."
+                placeholder="Nhập tình huống pháp luật (vd: Tôi làm việc tại công ty được 2 tháng nhưng công ty đột ngột cho nghỉ việc, không báo trước. Công ty có vi phạm pháp luật không?)..."
                 class="w-full rounded-xl border border-slate-300 focus:border-[#2563EB] focus:ring-2 focus:ring-blue-100 p-3 text-sm focus:outline-none"
                 onkeydown="if(event.key==='Enter' && (event.ctrlKey || event.metaKey)){window.LegalApp.sendChatMessage();}"></textarea>
               <div class="flex flex-wrap items-center justify-between gap-2">
-                <span class="text-[11px] text-slate-500">
-                  Mẹo: Nêu rõ loại văn bản hoặc tình huống cụ thể để RAG truy xuất chính xác Điều/Khoản/Điểm.
-                </span>
+                <div class="flex flex-wrap items-center gap-2 text-xs">
+                  <label class="inline-flex items-center gap-1.5 text-slate-600 bg-slate-50 border border-slate-200 px-2.5 py-1.5 rounded-lg">
+                    <i data-lucide="calendar" class="w-3.5 h-3.5 text-[#2563EB]"></i>
+                    <span>Thời điểm hiệu lực (tùy chọn):</span>
+                    <input id="chatAsOfDate" type="date" value="${esc(ns.state.asOfDate || '')}"
+                      onchange="window.LegalApp.state.asOfDate = this.value"
+                      class="bg-transparent text-xs font-medium text-[#0F2544] focus:outline-none" />
+                  </label>
+                  ${ns.state.asOfDate ? `
+                    <button onclick="window.LegalApp.state.asOfDate='';window.LegalApp.renderCurrentPage();"
+                      class="text-[11px] text-slate-500 hover:text-red-600 underline">Xóa lọc ngày</button>
+                  ` : ''}
+                </div>
                 <div class="flex items-center gap-2">
                   <button onclick="document.getElementById('chatInput').value=''"
                     class="px-3 py-2 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100">
@@ -378,28 +392,61 @@ window.LegalApp = window.LegalApp || {};
             </div>
           </div>
 
-          <div class="text-sm text-slate-800 whitespace-pre-line leading-relaxed">${esc(m.answer)}</div>
-
-          ${(m.citations && m.citations.length) ? `
-            <div class="space-y-1.5 pt-1">
-              <div class="text-xs font-bold text-[#0F2544]">Căn cứ pháp lý (${m.citations.length}):</div>
-              <div class="grid grid-cols-1 gap-2">
-                ${m.citations.map((c, idx) => `
-                  <div class="p-2.5 rounded-lg bg-white border border-slate-200 text-xs flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <span class="font-semibold text-[#0F2544]">${idx + 1}. ${esc(c.document_title || c.document_name)}</span>
-                      ${c.document_number ? `<span class="text-slate-500"> (${esc(c.document_number)})</span>` : ''}
-                      ${c.article ? `<span class="ml-1.5 px-1.5 py-0.5 rounded bg-[#EFF6FF] text-[#1D4ED8] font-medium">${esc(c.article)}${c.clause ? ' · ' + esc(c.clause) : ''}</span>` : ''}
-                    </div>
-                    <div class="flex items-center gap-2">
-                      ${statusBadge(c.validation_status)}
-                      ${c.document_id ? `<button onclick="window.LegalApp.openSourceDocModal('${esc(c.document_id)}', '${esc(c.chunk_id || '')}')" class="text-[#2563EB] font-semibold hover:underline">Xem văn bản gốc</button>` : ''}
-                    </div>
+          ${m.structured_sections && m.structured_sections.issue_summary ? `
+            <div class="space-y-2.5 text-xs text-slate-800">
+              <div class="p-3 rounded-xl bg-white border border-slate-200 space-y-1">
+                <div class="font-bold text-[#0F2544]">1. Tóm tắt vấn đề</div>
+                <div class="leading-relaxed whitespace-pre-line">${esc(m.structured_sections.issue_summary)}</div>
+              </div>
+              <div class="p-3 rounded-xl bg-white border border-slate-200 space-y-1">
+                <div class="font-bold text-[#0F2544]">2. Căn cứ pháp lý (${(m.citations || []).length})</div>
+                ${(m.citations && m.citations.length) ? `
+                  <div class="space-y-2 pt-1">
+                    ${m.citations.map((c, idx) => `
+                      <div class="p-2.5 rounded-lg bg-[#F8FAFC] border border-slate-200 space-y-1">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                          <span class="font-bold text-[#0F2544]">${idx + 1}. ${esc(c.document_title || c.document_name)}</span>
+                          <div class="flex items-center gap-2">
+                            ${statusBadge(c.validation_status)}
+                            ${c.document_id ? `<button onclick="window.LegalApp.openSourceDocModal('${esc(c.document_id)}', '${esc(c.chunk_id || '')}', '${esc(c.version_id || '')}')" class="text-[#2563EB] font-semibold hover:underline">Xem nguồn gốc</button>` : ''}
+                          </div>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-3 gap-y-0.5 text-[11px] text-slate-600">
+                          <div><strong>Số hiệu:</strong> ${esc(c.document_number || 'Chưa xác định')}</div>
+                          <div><strong>Cơ quan ban hành:</strong> ${esc(c.issuing_authority || 'Chưa xác định')}</div>
+                          <div><strong>Ngày ban hành:</strong> ${esc(c.issue_date || 'Chưa xác định')}</div>
+                          <div><strong>Ngày có hiệu lực:</strong> ${esc(c.effective_date || 'Chưa xác định')}</div>
+                          <div><strong>Điều / Khoản / Điểm:</strong> ${esc([c.article, c.clause, c.point].filter(Boolean).join(' · ') || 'Toàn văn')}</div>
+                          <div><strong>Phiên bản dữ liệu:</strong> Version ${c.version_number || 1}</div>
+                        </div>
+                      </div>
+                    `).join('')}
                   </div>
-                `).join('')}
+                ` : `<div class="text-slate-600">${esc(m.structured_sections.legal_basis_summary)}</div>`}
+              </div>
+              <div class="p-3 rounded-xl bg-white border border-slate-200 space-y-1">
+                <div class="font-bold text-[#0F2544]">3. Phân tích và giải thích</div>
+                <div class="leading-relaxed whitespace-pre-line">${esc(m.structured_sections.analysis_explanation)}</div>
+              </div>
+              <div class="p-3 rounded-xl bg-[#EFF6FF]/60 border border-blue-200 space-y-1">
+                <div class="font-bold text-[#0F2544]">4. Kết luận</div>
+                <div class="leading-relaxed whitespace-pre-line font-medium">${esc(m.structured_sections.conclusion)}</div>
+              </div>
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                <div class="p-3 rounded-xl bg-white border border-slate-200 space-y-1">
+                  <div class="font-bold text-[#0F2544]">5. Nguồn tham khảo</div>
+                  <div class="leading-relaxed whitespace-pre-line text-slate-600">${esc(m.structured_sections.reference_sources_note)}</div>
+                </div>
+                <div class="p-3 rounded-xl bg-white border border-slate-200 space-y-1">
+                  <div class="font-bold text-[#0F2544]">6. Trạng thái kiểm tra trích dẫn</div>
+                  <div class="flex items-center gap-2 pt-0.5">${statusBadge(m.citation_status)}</div>
+                  <div class="leading-relaxed text-slate-600">${esc(m.structured_sections.citation_status_summary)}</div>
+                </div>
               </div>
             </div>
-          ` : ''}
+          ` : `
+            <div class="text-sm text-slate-800 whitespace-pre-line leading-relaxed">${esc(m.answer)}</div>
+          `}
 
           <!-- Feedback Bar -->
           <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/80 text-[11px]">
@@ -460,16 +507,27 @@ window.LegalApp = window.LegalApp || {};
       toast('Vui lòng nhập câu hỏi pháp luật.', 'warn');
       return;
     }
+    const box = document.getElementById('chatMessagesBox');
     if (btn) {
       btn.disabled = true;
-      btn.innerHTML = `<span>Đang chạy 7 bước xử lý...</span>`;
+      btn.innerHTML = `<span class="inline-block w-3.5 h-3.5 rounded-full border-2 border-white border-t-transparent animate-spin"></span><span>Đang tra cứu & kiểm chứng...</span>`;
+    }
+    if (box) {
+      const loadingCard = document.createElement('div');
+      loadingCard.id = 'chatTempLoading';
+      loadingCard.className = 'p-4 rounded-xl bg-[#EFF6FF] border border-blue-200 text-xs text-[#0F2544] flex items-center gap-2.5';
+      loadingCard.innerHTML = `<span class="inline-block w-4 h-4 rounded-full border-2 border-[#2563EB] border-t-transparent animate-spin shrink-0"></span><span>Đang phân tích câu hỏi → Truy xuất các văn bản pháp luật liên quan → Kiểm tra trích dẫn bằng Citation Validator...</span>`;
+      box.appendChild(loadingCard);
+      box.scrollTop = box.scrollHeight;
     }
     try {
+      const asOfVal = document.getElementById('chatAsOfDate')?.value || ns.state.asOfDate || null;
       const res = await api('/api/chat', {
         method: 'POST',
         body: JSON.stringify({
           question: q,
           conversation_id: ns.state.activeConversationId,
+          as_of_date: asOfVal || null,
           simulate_self_correction: Boolean(ns.state.simulateSelfCorrection),
         }),
       });
@@ -834,8 +892,8 @@ window.LegalApp = window.LegalApp || {};
     lucide.createIcons();
   };
 
-  // Modal xem nguyên văn văn bản gốc khi bấm vào căn cứ pháp lý
-  ns.openSourceDocModal = async function (documentId, highlightChunkId) {
+  // Modal xem nguyên văn văn bản gốc khi bấm vào căn cứ pháp lý (hỗ trợ xem theo version_id)
+  ns.openSourceDocModal = async function (documentId, highlightChunkId, versionId) {
     const modal = document.getElementById('docModal');
     const body = document.getElementById('docModalBody');
     const titleEl = document.getElementById('docModalTitle');
@@ -843,15 +901,26 @@ window.LegalApp = window.LegalApp || {};
     modal.classList.remove('hidden');
     body.innerHTML = `<div class="p-6 text-center text-sm text-slate-500">Đang tải nội dung văn bản gốc...</div>`;
     try {
-      const detail = await api(`/api/legal-documents/${encodeURIComponent(documentId)}`);
+      const vqs = versionId ? `?version_id=${encodeURIComponent(versionId)}` : '';
+      const detail = await api(`/api/legal-documents/${encodeURIComponent(documentId)}${vqs}`);
       if (titleEl) titleEl.textContent = `${detail.title} ${detail.document_number ? '(' + detail.document_number + ')' : ''}`;
+      const dlUrl = versionId
+        ? `/api/legal-documents/${encodeURIComponent(documentId)}/versions/${encodeURIComponent(versionId)}/download`
+        : `/api/legal-documents/${encodeURIComponent(documentId)}/download`;
       body.innerHTML = `
         <div class="space-y-4">
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs bg-slate-50 p-3 rounded-lg border border-slate-200">
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs bg-slate-50 p-3.5 rounded-xl border border-slate-200">
             <div><span class="text-slate-500">Số hiệu:</span> <strong>${esc(detail.document_number || 'Chưa xác định')}</strong></div>
-            <div><span class="text-slate-500">Loại:</span> <strong>${esc(detail.document_type || 'Chưa xác định')}</strong></div>
-            <div><span class="text-slate-500">Cơ quan:</span> <strong>${esc(detail.issuing_authority || 'Chưa xác định')}</strong></div>
-            <div><span class="text-slate-500">Hiệu lực:</span> <strong>${esc(detail.status || detail.effective_date || 'Chưa xác định')}</strong></div>
+            <div><span class="text-slate-500">Loại văn bản:</span> <strong>${esc(detail.document_type || 'Chưa xác định')}</strong></div>
+            <div><span class="text-slate-500">Cơ quan ban hành:</span> <strong>${esc(detail.issuing_authority || 'Chưa xác định')}</strong></div>
+            <div><span class="text-slate-500">Ngày ban hành:</span> <strong>${esc(detail.issue_date || 'Chưa xác định')}</strong></div>
+            <div><span class="text-slate-500">Ngày hiệu lực:</span> <strong>${esc(detail.effective_date || 'Chưa xác định')}</strong></div>
+            <div><span class="text-slate-500">Trạng thái pháp lý:</span> <strong>${esc(detail.status || 'Chưa xác định')}</strong></div>
+            <div><span class="text-slate-500">Phiên bản dữ liệu:</span> <strong>${esc(detail.version || 'Version ' + (detail.current_version_number || 1))}</strong> (${detail.version_count || 1} phiên bản)</div>
+            <div><span class="text-slate-500">SHA-256:</span> <code>${esc((detail.checksum || '').slice(0, 14))}...</code></div>
+            <div class="flex items-center justify-end">
+              ${!ns.isStaticPreview() ? `<a href="${dlUrl}" class="text-[#2563EB] font-semibold hover:underline inline-flex items-center gap-1"><i data-lucide="download" class="w-3.5 h-3.5"></i>Tải tệp gốc</a>` : ''}
+            </div>
           </div>
           <div class="space-y-2.5 max-h-[55vh] overflow-y-auto pr-1">
             ${(detail.chunks || []).map((ch) => `
@@ -872,6 +941,7 @@ window.LegalApp = window.LegalApp || {};
           </div>
         </div>
       `;
+      if (window.lucide) lucide.createIcons();
     } catch (e) {
       body.innerHTML = `<div class="p-4 text-sm text-red-700 bg-red-50 rounded-lg">${esc(e.message)}</div>`;
     }
@@ -1026,7 +1096,14 @@ window.LegalApp = window.LegalApp || {};
             <button onclick="window.LegalApp.state.historySearch=document.getElementById('historySearchInput').value;window.LegalApp.renderCurrentPage();"
               class="btn-navy px-4 py-2 rounded-lg text-xs font-semibold">Tìm</button>
           </div>
-          <span class="text-xs text-slate-500">Tổng: <strong>${items.length}</strong> lượt tra cứu</span>
+          <div class="flex items-center gap-3">
+            <span class="text-xs text-slate-500">Tổng: <strong>${items.length}</strong> lượt tra cứu</span>
+            ${items.length ? `
+              <button onclick="window.LegalApp.clearAllMyHistory()" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-red-200 bg-red-50 text-red-700 hover:bg-red-100">
+                Xóa toàn bộ lịch sử của tôi
+              </button>
+            ` : ''}
+          </div>
         </div>
 
         ${!items.length ? `
@@ -1062,7 +1139,7 @@ window.LegalApp = window.LegalApp || {};
   };
 
   ns.deleteHistoryItem = async function (id) {
-    if (!confirm('Xác nhận xóa lượt tra cứu này?')) return;
+    if (!confirm('Xác nhận xóa lượt tra cứu này khỏi lịch sử của bạn?')) return;
     try {
       await api(`/api/history/${encodeURIComponent(id)}`, { method: 'DELETE' });
       toast('Đã xóa bản ghi lịch sử.', 'success');
@@ -1070,6 +1147,104 @@ window.LegalApp = window.LegalApp || {};
     } catch (e) {
       toast(e.message, 'error');
     }
+  };
+
+  ns.clearAllMyHistory = async function () {
+    if (!confirm('Xác nhận xóa toàn bộ lịch sử tra cứu của tài khoản bạn? Thao tác này không thể hoàn tác.')) return;
+    try {
+      const res = await api('/api/history', { method: 'DELETE' });
+      ns.state.chatMessages = [];
+      ns.state.activeConversationId = null;
+      toast(`Đã xóa ${res.deleted_count || 0} bản ghi lịch sử cá nhân.`, 'success');
+      ns.renderCurrentPage();
+    } catch (e) {
+      toast(e.message, 'error');
+    }
+  };
+
+  // -------------------------------------------------------------------------
+  // Page: Giới thiệu (About — Mục 5.4 & Cảnh báo pháp lý Mục 5.5)
+  // -------------------------------------------------------------------------
+  ns.renderUserAbout = async function (container) {
+    const ver = await api('/api/version').catch(() => ({ software_version: '1.0.0' }));
+    container.innerHTML = `
+      <div class="space-y-5">
+        <section class="rounded-2xl bg-gradient-to-br from-[#0F2544] to-[#1E3A5F] text-white p-6 lg:p-8 space-y-3">
+          <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/20 text-xs font-semibold text-blue-100">
+            <span>Phiên bản phần mềm v${esc(ver.software_version || '1.0.0')}</span>
+          </div>
+          <h2 class="text-xl lg:text-2xl font-bold">Trợ lý tra cứu pháp luật sử dụng RAG, Agent và cơ chế tự kiểm tra trích dẫn</h2>
+          <p class="text-sm text-blue-100/90 leading-relaxed max-w-4xl">
+            Nền tảng hỗ trợ người dùng phổ thông và sinh viên đặt câu hỏi pháp luật bằng ngôn ngữ tự nhiên, tự động đối chiếu nhiều văn bản quy phạm pháp luật,
+            tổng hợp giải thích dễ hiểu và kiểm chứng chéo từng trích dẫn trước khi phản hồi.
+          </p>
+        </section>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="card p-5 space-y-2.5">
+            <h3 class="text-sm font-bold text-[#0F2544] flex items-center gap-2">
+              <i data-lucide="target" class="w-4 h-4 text-[#2563EB]"></i>
+              <span>1. Mục tiêu dự án</span>
+            </h3>
+            <p class="text-xs text-slate-600 leading-relaxed">
+              Thu hẹp khoảng cách tiếp cận pháp luật cho sinh viên và người dân bằng cách cung cấp câu trả lời luôn gắn liền với nguồn văn bản thực tế
+              (Tên văn bản, Số hiệu, Cơ quan ban hành, Ngày ban hành, Ngày có hiệu lực, Điều/Khoản/Điểm) và ngăn chặn hiện tượng "ảo giác" (hallucination) của mô hình ngôn ngữ lớn.
+            </p>
+          </div>
+
+          <div class="card p-5 space-y-2.5">
+            <h3 class="text-sm font-bold text-[#0F2544] flex items-center gap-2">
+              <i data-lucide="layers" class="w-4 h-4 text-[#2563EB]"></i>
+              <span>2. Công nghệ sử dụng</span>
+            </h3>
+            <ul class="text-xs text-slate-600 space-y-1 list-disc pl-4 leading-relaxed">
+              <li><strong>Backend & API:</strong> Python, FastAPI, SQLAlchemy, xác thực JWT & phân quyền RBAC.</li>
+              <li><strong>Frontend:</strong> Next.js / React & Cổng giao diện tích hợp chuẩn LegalTech.</li>
+              <li><strong>Vector Database & Embedding:</strong> Qdrant kết hợp mô hình embedding đa ngôn ngữ tiếng Việt.</li>
+              <li><strong>Database & Versioning:</strong> PostgreSQL (SQLite fallback) quản lý phiên bản dữ liệu bất biến (<code>Version 1, 2...</code>).</li>
+            </ul>
+          </div>
+
+          <div class="card p-5 space-y-2.5">
+            <h3 class="text-sm font-bold text-[#0F2544] flex items-center gap-2">
+              <i data-lucide="database" class="w-4 h-4 text-[#2563EB]"></i>
+              <span>3. Cách thức hoạt động của RAG</span>
+            </h3>
+            <p class="text-xs text-slate-600 leading-relaxed">
+              Văn bản quy phạm pháp luật được chuẩn hóa Unicode và chia nhỏ theo đúng cấu trúc phân cấp <strong>Phần → Chương → Mục → Điều → Khoản → Điểm</strong>
+              bảo toàn 100% nội dung gốc. Khi truy xuất, RAG chỉ lấy dữ liệu từ các phiên bản tài liệu đang kích hoạt (<code>ACTIVE</code>) và hỗ trợ lọc theo thời điểm hiệu lực pháp lý.
+            </p>
+          </div>
+
+          <div class="card p-5 space-y-2.5">
+            <h3 class="text-sm font-bold text-[#0F2544] flex items-center gap-2">
+              <i data-lucide="cpu" class="w-4 h-4 text-[#2563EB]"></i>
+              <span>4. Vai trò của Agent & Citation Validator</span>
+            </h3>
+            <p class="text-xs text-slate-600 leading-relaxed">
+              <strong>Agent</strong> phân tích tình huống, phân rã câu hỏi phức tạp thành nhiều truy vấn con để thu thập bằng chứng từ nhiều văn bản.
+              Sau đó, <strong>Citation Validator</strong> kiểm tra 6 tiêu chí (tồn tại văn bản, đúng số hiệu, đúng Điều/Khoản, khớp trích dẫn, hỗ trợ nhận định, kiểm tra hiệu lực).
+              Nếu trích dẫn không đạt, Agent tự động mở rộng truy xuất (<em>Self-Correction</em>) hoặc thẳng thắn thông báo chưa đủ căn cứ.
+            </p>
+          </div>
+        </div>
+
+        <section class="rounded-xl bg-amber-50 border border-amber-300 p-5 space-y-2">
+          <h3 class="text-sm font-bold text-amber-900 flex items-center gap-2">
+            <i data-lucide="shield-alert" class="w-4 h-4 text-amber-700"></i>
+            <span>5. Phạm vi, Giới hạn & Cảnh báo pháp lý bắt buộc</span>
+          </h3>
+          <p class="text-xs font-bold text-amber-950 leading-relaxed">
+            "Hệ thống hỗ trợ tra cứu và tham khảo thông tin pháp luật, không thay thế tư vấn pháp lý chính thức từ luật sư hoặc cơ quan có thẩm quyền."
+          </p>
+          <p class="text-xs text-amber-900/90 leading-relaxed">
+            Kết quả trả lời phụ thuộc vào phạm vi các văn bản đã được quản trị viên nạp và kích hoạt trong cơ sở dữ liệu. Đối với các vụ việc tranh chấp, tố tụng thực tế,
+            người dùng cần tham vấn luật sư hoặc cơ quan nhà nước có thẩm quyền.
+          </p>
+        </section>
+      </div>
+    `;
+    lucide.createIcons();
   };
 
   // -------------------------------------------------------------------------

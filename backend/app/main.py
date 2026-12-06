@@ -59,7 +59,7 @@ def create_app() -> FastAPI:
     app = FastAPI(
         title=f"{settings.app_name} API",
         description=settings.app_full_name,
-        version="2.0.0",
+        version=settings.software_version,
         docs_url="/docs",
         redoc_url="/redoc",
         lifespan=lifespan,
@@ -108,6 +108,12 @@ def create_app() -> FastAPI:
             "health": "/health",
         }
 
+    def _serve_world():
+        world_file = STATIC_DIR / "world.html"
+        if world_file.exists():
+            return FileResponse(world_file, media_type="text/html")
+        return _serve_spa()
+
     @app.get("/video", include_in_schema=False)
     @app.get("/video.html", include_in_schema=False)
     def serve_video_page():
@@ -117,7 +123,13 @@ def create_app() -> FastAPI:
         return _serve_spa()
 
     @app.get("/", include_in_schema=False)
+    @app.get("/world", include_in_schema=False)
+    @app.get("/world.html", include_in_schema=False)
+    def serve_world_ui():
+        return _serve_world()
+
     @app.get("/index.html", include_in_schema=False)
+    @app.get("/portal", include_in_schema=False)
     @app.get("/user", include_in_schema=False)
     @app.get("/user/{subpath:path}", include_in_schema=False)
     @app.get("/admin", include_in_schema=False)

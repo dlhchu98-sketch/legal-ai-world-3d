@@ -1,11 +1,13 @@
 """
-Module Embedding tiếng Việt & Truy xuất Vector trên Qdrant (RAG).
+Module Embedding tiếng Việt & Truy xuất Vector trên Qdrant (RAG) tích hợp Data Versioning.
 Hỗ trợ:
 - Tạo embedding tiếng Việt (ưu tiên sentence-transformers nếu cài đặt, hoặc fastembed ONNX đa ngôn ngữ hỗ trợ tiếng Việt).
 - Kết nối Qdrant Server (remote URL) hoặc Qdrant Local Persistent Storage (path trên đĩa).
-- Upsert / Cập nhật / Xóa vector theo từng document_id (không xóa toàn bộ collection).
-- Kiểm tra số lượng chunk trước và sau khi lưu vào Qdrant.
-- Xử lý lỗi rõ ràng khi Qdrant mất kết nối.
+- Quản lý vector theo `document_id` và `version_id` (Version 1, Version 2...):
+  + Không ghi đè hoặc xóa lịch sử embedding của phiên bản cũ khi cập nhật phiên bản mới.
+  + Chỉ kích hoạt (`is_active_version=True`) sau khi phiên bản mới đã lưu & xác minh thành công.
+  + Khi truy xuất mặc định: chỉ truy xuất phiên bản `ACTIVE`, không trộn chunk của hai phiên bản khác nhau.
+  + Hỗ trợ lọc theo thời điểm hiệu lực pháp lý (`as_of_date`).
 """
 
 from __future__ import annotations
@@ -16,12 +18,13 @@ import re
 import threading
 import uuid
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 from typing import Any, Protocol
 
 import httpx
 
-from rag.pipeline import LegalDocumentChunk
+from rag.pipeline import LegalDocumentChunk, normalize_date_str
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +51,10 @@ class RetrievedEvidence:
     source_file: str | None = None
     chunk_id: str | None = None
     document_id: str | None = None
+    version_id: str | None = None
+    version_number: int | None = None
+    issuing_authority: str | None = None
+    issue_date: str | None = None
     chapter: str | None = None
     part: str | None = None
     section: str | None = None
@@ -60,7 +67,14 @@ class RetrievedEvidence:
 
 class LegalRetrieverProtocol(Protocol):
     def is_available(self) -> tuple[bool, str]: ...
-    def search(self, query: str, top_k: int = 5) -> list[RetrievedEvidence]: ...
+    def search(
+        self,
+        query: str,
+        top_k: int = 5,
+        score_threshold: float = 0.25,
+        as_of_date: str | None = None,
+        version_id: str | None = None,
+    ) -> list[RetrievedEvidence]: ...
 
 
 # ---------------------------------------------------------------------------
@@ -101,7 +115,7 @@ atexit.register(_close_all_local_qdrant_clients)
 class VietnameseEmbedder:
     """
     Trình tạo vector embedding cho tiếng Việt.
-    - Nếu `sentence-transformers` có sẵn và model được cấu hình phù hợp (vd: bkai-foundation-models/vietnamese-bi-encoder), dùng SentenceTransformer.
+    - Nếu `sentence-transformers` có sẵn và model được cấu hình phù hợp, dùng SentenceTransformer.
     - Ngược lại dùng `fastembed` (ONNX Runtime) với model đa ngôn ngữ hỗ trợ tiếng Việt
       (mặc định: sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2, 384 chiều).
     """
@@ -115,7 +129,6 @@ class VietnameseEmbedder:
         self._load_model()
 
     def _load_model(self) -> None:
-        # Thử sentence-transformers nếu model không nằm trong danh mục fastembed mặc định
         st_loaded = False
         try:
             from sentence_transformers import SentenceTransformer  # type: ignore
@@ -131,14 +144,12 @@ class VietnameseEmbedder:
         if st_loaded:
             return
 
-        # Dùng fastembed ONNX Runtime
         try:
             from fastembed import TextEmbedding  # type: ignore
 
             supported = {m["model"]: m for m in TextEmbedding.list_supported_models()}
             chosen_model = self.requested_model if self.requested_model in supported else DEFAULT_FASTEMBED_VI_MODEL
             if chosen_model not in supported:
-                # Dự phòng tìm model multilingual bất kỳ trong fastembed
                 multi = [m["model"] for m in supported.values() if "multilingual" in m["model"].lower()]
                 if not multi:
                     raise EmbeddingError("Không tìm thấy mô hình embedding đa ngôn ngữ/tiếng Việt trong fastembed.")
@@ -218,9 +229,34 @@ def _tokenize_vi_search(text: str) -> set[str]:
     return {t for t in tokens if t not in stop}
 
 
+def _matches_as_of_date(
+    as_of: date,
+    effective_date_str: str | None,
+    expiry_date_str: str | None,
+    legal_status: str | None,
+) -> bool:
+    """Kiểm tra văn bản có hiệu lực tại thời điểm `as_of` hay không dựa trên dữ liệu đã lưu."""
+    eff_norm = normalize_date_str(effective_date_str)
+    exp_norm = normalize_date_str(expiry_date_str)
+    if eff_norm:
+        eff_dt = date.fromisoformat(eff_norm)
+        if as_of < eff_dt:
+            return False
+    if exp_norm:
+        exp_dt = date.fromisoformat(exp_norm)
+        if as_of > exp_dt:
+            return False
+    # Nếu không có ngày hết hiệu lực nhưng trạng thái ghi nhận "Ngừng sử dụng" thì bỏ qua
+    if not eff_norm and not exp_norm and legal_status:
+        low = legal_status.lower()
+        if "ngừng sử dụng" in low:
+            return False
+    return True
+
+
 class QdrantLegalRetriever:
     """
-    Quản lý đồng bộ và truy xuất vector chunk pháp luật trên Qdrant.
+    Quản lý đồng bộ, phân tách phiên bản (`version_id`) và truy xuất vector chunk pháp luật trên Qdrant.
     """
 
     def __init__(
@@ -266,7 +302,6 @@ class QdrantLegalRetriever:
                 self._active_backend = f"remote ({self.qdrant_url})"
                 return QdrantClient(url=self.qdrant_url, timeout=5.0)
 
-        # local mode hoặc auto fallback sang Qdrant Local Persistent Storage
         storage_path = Path(self.qdrant_local_path).resolve()
         storage_path.mkdir(parents=True, exist_ok=True)
         key = str(storage_path)
@@ -281,7 +316,6 @@ class QdrantLegalRetriever:
         return self._active_backend
 
     def check_connection(self) -> tuple[bool, str]:
-        """Kiểm tra kết nối Qdrant (kể cả khi collection chưa có vector nào)."""
         try:
             client = self._get_client()
             cols = client.get_collections()
@@ -295,7 +329,6 @@ class QdrantLegalRetriever:
             return False, f"Mất kết nối Qdrant: {exc}"
 
     def is_available(self) -> tuple[bool, str]:
-        """Kiểm tra Qdrant sẵn sàng phục vụ truy xuất RAG (kết nối được VÀ có ít nhất 1 vector)."""
         try:
             client = self._get_client()
             if not client.collection_exists(self.collection_name):
@@ -328,7 +361,43 @@ class QdrantLegalRetriever:
                 f"không khớp mô hình embedding hiện tại ({vector_size})."
             )
 
-    def count_document_vectors(self, document_id: str) -> int:
+    def count_document_vectors(self, document_id: str, active_only: bool = True) -> int:
+        """
+        Đếm số vector thuộc `document_id`.
+        Mặc định `active_only=True` đếm các vector thuộc phiên bản đang kích hoạt (`ACTIVE`),
+        nếu các vector cũ chưa gắn cờ `is_active_version` thì fallback đếm tổng theo `document_id`.
+        """
+        from qdrant_client.models import FieldCondition, Filter, MatchValue
+
+        client = self._get_client()
+        if not client.collection_exists(self.collection_name):
+            return 0
+
+        total_res = client.count(
+            collection_name=self.collection_name,
+            count_filter=Filter(
+                must=[FieldCondition(key="document_id", match=MatchValue(value=document_id))]
+            ),
+            exact=True,
+        )
+        total_cnt = int(total_res.count)
+        if not active_only or total_cnt == 0:
+            return total_cnt
+
+        active_res = client.count(
+            collection_name=self.collection_name,
+            count_filter=Filter(
+                must=[
+                    FieldCondition(key="document_id", match=MatchValue(value=document_id)),
+                    FieldCondition(key="is_active_version", match=MatchValue(value=True)),
+                ]
+            ),
+            exact=True,
+        )
+        active_cnt = int(active_res.count)
+        return active_cnt if active_cnt > 0 else total_cnt
+
+    def count_version_vectors(self, document_id: str, version_id: str) -> int:
         from qdrant_client.models import FieldCondition, Filter, MatchValue
 
         client = self._get_client()
@@ -337,13 +406,18 @@ class QdrantLegalRetriever:
         res = client.count(
             collection_name=self.collection_name,
             count_filter=Filter(
-                must=[FieldCondition(key="document_id", match=MatchValue(value=document_id))]
+                must=[
+                    FieldCondition(key="document_id", match=MatchValue(value=document_id)),
+                    FieldCondition(key="version_id", match=MatchValue(value=version_id)),
+                ]
             ),
             exact=True,
         )
         return int(res.count)
 
     def get_collection_stats(self) -> dict[str, Any]:
+        from qdrant_client.models import FieldCondition, Filter, MatchValue
+
         ok, detail = self.check_connection()
         if not ok:
             return {
@@ -351,17 +425,36 @@ class QdrantLegalRetriever:
                 "backend": self._active_backend,
                 "collection": self.collection_name,
                 "points_count": 0,
+                "total_all_version_points": 0,
                 "detail": detail,
             }
         try:
             client = self._get_client()
             exists = client.collection_exists(self.collection_name)
-            points = int(client.get_collection(self.collection_name).points_count or 0) if exists else 0
+            if not exists:
+                return {
+                    "connected": True,
+                    "backend": self._active_backend,
+                    "collection": self.collection_name,
+                    "points_count": 0,
+                    "total_all_version_points": 0,
+                    "detail": detail,
+                }
+            total_points = int(client.get_collection(self.collection_name).points_count or 0)
+            superseded_res = client.count(
+                collection_name=self.collection_name,
+                count_filter=Filter(
+                    must=[FieldCondition(key="is_active_version", match=MatchValue(value=False))]
+                ),
+                exact=True,
+            )
+            active_points = max(0, total_points - int(superseded_res.count))
             return {
                 "connected": True,
                 "backend": self._active_backend,
                 "collection": self.collection_name,
-                "points_count": points,
+                "points_count": active_points,
+                "total_all_version_points": total_points,
                 "detail": detail,
             }
         except Exception as exc:
@@ -370,12 +463,13 @@ class QdrantLegalRetriever:
                 "backend": self._active_backend,
                 "collection": self.collection_name,
                 "points_count": 0,
+                "total_all_version_points": 0,
                 "detail": str(exc),
             }
 
     def delete_document_vectors(self, document_id: str) -> int:
         """
-        Xóa chỉ các vector thuộc đúng `document_id` trên Qdrant.
+        Xóa chỉ các vector thuộc đúng `document_id` trên Qdrant (chỉ dùng khi Admin xóa hẳn văn bản).
         TUYỆT ĐỐI KHÔNG xóa toàn bộ collection.
         """
         from qdrant_client.models import FieldCondition, Filter, FilterSelector, MatchValue
@@ -383,7 +477,7 @@ class QdrantLegalRetriever:
         client = self._get_client()
         if not client.collection_exists(self.collection_name):
             return 0
-        before_count = self.count_document_vectors(document_id)
+        before_count = self.count_document_vectors(document_id, active_only=False)
         if before_count == 0:
             return 0
 
@@ -396,28 +490,93 @@ class QdrantLegalRetriever:
             ),
             wait=True,
         )
-        after_count = self.count_document_vectors(document_id)
+        after_count = self.count_document_vectors(document_id, active_only=False)
         if after_count != 0:
             raise QdrantConnectionError(
                 f"Xóa vector cho document_id={document_id} chưa hoàn tất (còn lại {after_count} vector)."
             )
         return before_count
 
+    def activate_version_vectors(self, document_id: str, active_version_id: str) -> int:
+        """
+        Chuyển trạng thái kích hoạt vector giữa các phiên bản của cùng `document_id` mà KHÔNG xóa chunk cũ:
+        - Đặt `is_active_version=False, version_status='SUPERSEDED'` cho các phiên bản khác của `document_id`.
+        - Đặt `is_active_version=True, version_status='ACTIVE'` cho `active_version_id`.
+        Trả về số lượng vector của phiên bản được kích hoạt trên Qdrant.
+        """
+        from qdrant_client.models import FieldCondition, Filter, MatchValue
+
+        client = self._get_client()
+        if not client.collection_exists(self.collection_name):
+            return 0
+
+        target_cnt = self.count_version_vectors(document_id, active_version_id)
+        if target_cnt == 0:
+            return 0
+
+        # Hạ trạng thái các phiên bản khác của cùng văn bản về SUPERSEDED (giữ nguyên embedding lịch sử)
+        client.set_payload(
+            collection_name=self.collection_name,
+            payload={"is_active_version": False, "version_status": "SUPERSEDED"},
+            points=Filter(
+                must=[FieldCondition(key="document_id", match=MatchValue(value=document_id))],
+                must_not=[FieldCondition(key="version_id", match=MatchValue(value=active_version_id))],
+            ),
+            wait=True,
+        )
+        # Kích hoạt phiên bản mục tiêu
+        client.set_payload(
+            collection_name=self.collection_name,
+            payload={"is_active_version": True, "version_status": "ACTIVE"},
+            points=Filter(
+                must=[
+                    FieldCondition(key="document_id", match=MatchValue(value=document_id)),
+                    FieldCondition(key="version_id", match=MatchValue(value=active_version_id)),
+                ]
+            ),
+            wait=True,
+        )
+        return target_cnt
+
+    def update_document_payload_metadata(self, document_id: str, payload_updates: dict[str, Any]) -> None:
+        """Cập nhật metadata pháp lý (trạng thái hiệu lực, ngày hiệu lực...) trên Qdrant đồng bộ với DB."""
+        from qdrant_client.models import FieldCondition, Filter, MatchValue
+
+        try:
+            client = self._get_client()
+            if not client.collection_exists(self.collection_name):
+                return
+            client.set_payload(
+                collection_name=self.collection_name,
+                payload=payload_updates,
+                points=Filter(
+                    must=[FieldCondition(key="document_id", match=MatchValue(value=document_id))]
+                ),
+                wait=True,
+            )
+        except Exception as exc:
+            logger.warning("Không thể đồng bộ payload metadata Qdrant cho %s: %s", document_id, exc)
+
     def upsert_document_chunks(
         self,
         document_id: str,
         chunks: list[LegalDocumentChunk],
+        *,
+        version_id: str | None = None,
+        version_number: int = 1,
+        activate: bool = True,
     ) -> dict[str, Any]:
         """
-        Tạo embedding và lưu toàn bộ chunk của một văn bản vào Qdrant.
-        - Xóa vector cũ của riêng `document_id` trước khi nạp lại (không ảnh hưởng văn bản khác).
-        - Kiểm tra số lượng chunk trước và sau khi lưu.
+        Tạo embedding và lưu toàn bộ chunk của một phiên bản văn bản vào Qdrant.
+        - Bảo toàn lịch sử embedding của các phiên bản trước (`version_id` khác không bị xóa).
+        - Chỉ chuyển cờ `is_active_version=True` sau khi toàn bộ chunk của phiên bản mới đã lưu và xác minh đủ số lượng.
         """
         from qdrant_client.models import PointStruct
 
         if not chunks:
             raise ValueError("Không có chunk nào để lưu vào Qdrant.")
 
+        resolved_ver_id = version_id or chunks[0].version_id or f"{document_id}-V{version_number:03d}"
         embedder = get_embedder(self.embedding_model)
         texts = [c.embedding_text or c.content for c in chunks]
         vectors = embedder.embed_documents(texts)
@@ -429,17 +588,18 @@ class QdrantLegalRetriever:
         client = self._get_client()
         self.ensure_collection(len(vectors[0]))
 
-        # Xóa vector cũ của riêng văn bản này nếu đang cập nhật (KHÔNG xóa toàn bộ collection)
-        before_doc_count = self.count_document_vectors(document_id)
-        if before_doc_count > 0:
-            self.delete_document_vectors(document_id)
+        before_doc_count = self.count_document_vectors(document_id, active_only=True)
 
         points: list[PointStruct] = []
         for chunk, vec in zip(chunks, vectors):
-            point_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"{document_id}:{chunk.chunk_id}"))
+            point_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"{document_id}:{resolved_ver_id}:{chunk.chunk_id}"))
             payload = {
                 "chunk_id": chunk.chunk_id,
                 "document_id": document_id,
+                "version_id": resolved_ver_id,
+                "version_number": version_number,
+                "is_active_version": bool(activate),
+                "version_status": "ACTIVE" if activate else "PROCESSING",
                 "document_number": chunk.document_number,
                 "document_title": chunk.document_name,
                 "document_name": chunk.document_name,
@@ -448,6 +608,7 @@ class QdrantLegalRetriever:
                 "issue_date": chunk.issue_date,
                 "effective_date": chunk.effective_date,
                 "expiry_date": chunk.expiry_date,
+                "legal_status": chunk.document_status,
                 "document_status": chunk.document_status,
                 "part": chunk.part,
                 "chapter": chunk.chapter,
@@ -472,19 +633,25 @@ class QdrantLegalRetriever:
                 wait=True,
             )
 
-        after_doc_count = self.count_document_vectors(document_id)
-        verified = after_doc_count == len(chunks)
+        after_ver_count = self.count_version_vectors(document_id, resolved_ver_id)
+        verified = after_ver_count == len(chunks)
         if not verified:
             raise QdrantConnectionError(
-                f"Kiểm tra sau lưu thất bại cho document_id={document_id}: "
-                f"kỳ vọng {len(chunks)} chunks nhưng Qdrant ghi nhận {after_doc_count} chunks."
+                f"Kiểm tra sau lưu thất bại cho document_id={document_id} ({resolved_ver_id}): "
+                f"kỳ vọng {len(chunks)} chunks nhưng Qdrant ghi nhận {after_ver_count} chunks."
             )
+
+        # Chỉ khi phiên bản mới đã lưu thành công mới hạ trạng thái phiên bản cũ sang SUPERSEDED
+        if activate:
+            self.activate_version_vectors(document_id, resolved_ver_id)
 
         return {
             "document_id": document_id,
+            "version_id": resolved_ver_id,
+            "version_number": version_number,
             "before_count": before_doc_count,
             "expected_chunks": len(chunks),
-            "synced_chunks": after_doc_count,
+            "synced_chunks": after_ver_count,
             "verified": verified,
             "collection": self.collection_name,
             "embedding_model": embedder.active_model_name,
@@ -497,10 +664,15 @@ class QdrantLegalRetriever:
         query: str,
         top_k: int = 5,
         score_threshold: float = 0.25,
+        as_of_date: str | None = None,
+        version_id: str | None = None,
     ) -> list[RetrievedEvidence]:
         """
         Truy xuất các chunk pháp luật thực tế từ Qdrant bằng vector embedding tiếng Việt.
-        Kết hợp điểm cosine vector và đối chiếu từ khóa pháp lý để ưu tiên đúng Điều/Khoản/Điểm.
+        Đảm bảo:
+        - Mặc định chỉ truy xuất các phiên bản đang kích hoạt (`ACTIVE`), bỏ qua `PROCESSING`, `FAILED`, `SUPERSEDED`, `ARCHIVED`.
+        - Không trộn lẫn chunk từ hai phiên bản khác nhau của cùng một `document_id`.
+        - Hỗ trợ lọc theo thời điểm hiệu lực pháp lý (`as_of_date`) nếu được cung cấp.
         """
         if not query or not query.strip():
             return []
@@ -509,15 +681,34 @@ class QdrantLegalRetriever:
         if not available:
             return []
 
+        parsed_as_of: date | None = None
+        if as_of_date:
+            norm_as_of = normalize_date_str(as_of_date)
+            if norm_as_of:
+                parsed_as_of = date.fromisoformat(norm_as_of)
+
         try:
+            from qdrant_client.models import FieldCondition, Filter, MatchValue
+
             embedder = get_embedder(self.embedding_model)
             query_vector = embedder.embed_query(query.strip())
             client = self._get_client()
 
-            candidate_limit = max(top_k * 3, 12)
+            query_filter = None
+            if version_id:
+                query_filter = Filter(
+                    must=[FieldCondition(key="version_id", match=MatchValue(value=version_id))]
+                )
+            else:
+                query_filter = Filter(
+                    must_not=[FieldCondition(key="is_active_version", match=MatchValue(value=False))]
+                )
+
+            candidate_limit = max(top_k * 4, 16)
             response = client.query_points(
                 collection_name=self.collection_name,
                 query=query_vector,
+                query_filter=query_filter,
                 limit=candidate_limit,
                 with_payload=True,
             )
@@ -528,12 +719,41 @@ class QdrantLegalRetriever:
 
         query_tokens = _tokenize_vi_search(query)
         scored_items: list[tuple[float, RetrievedEvidence]] = []
+        chosen_version_per_doc: dict[str, str] = {}
 
         for hit in hits:
             payload = hit.payload or {}
             content = str(payload.get("content") or "").strip()
             if not content:
                 continue
+
+            ver_status = str(payload.get("version_status") or "ACTIVE").upper()
+            if not version_id:
+                if payload.get("is_active_version") is False:
+                    continue
+                if ver_status in {"PROCESSING", "FAILED", "SUPERSEDED", "ARCHIVED", "PENDING"}:
+                    continue
+
+            legal_st = payload.get("legal_status") or payload.get("document_status")
+            if not version_id and not parsed_as_of and legal_st and "ngừng sử dụng" in str(legal_st).lower():
+                continue
+
+            if parsed_as_of is not None:
+                if not _matches_as_of_date(
+                    parsed_as_of,
+                    payload.get("effective_date"),
+                    payload.get("expiry_date"),
+                    str(legal_st) if legal_st else None,
+                ):
+                    continue
+
+            doc_id = payload.get("document_id")
+            hit_ver_id = payload.get("version_id")
+            if doc_id and hit_ver_id and not version_id:
+                if doc_id in chosen_version_per_doc and chosen_version_per_doc[doc_id] != hit_ver_id:
+                    # Không trộn chunk của 2 phiên bản tài liệu khác nhau
+                    continue
+                chosen_version_per_doc[doc_id] = str(hit_ver_id)
 
             vec_score = float(hit.score or 0.0)
             searchable = " ".join(
@@ -565,7 +785,11 @@ class QdrantLegalRetriever:
                     combined_score,
                     RetrievedEvidence(
                         chunk_id=payload.get("chunk_id"),
-                        document_id=payload.get("document_id"),
+                        document_id=doc_id,
+                        version_id=hit_ver_id,
+                        version_number=payload.get("version_number"),
+                        issuing_authority=payload.get("issuing_authority"),
+                        issue_date=payload.get("issue_date"),
                         document_name=str(payload.get("document_title") or payload.get("document_name") or "Chưa xác định"),
                         document_number=payload.get("document_number"),
                         part=payload.get("part"),
@@ -581,7 +805,7 @@ class QdrantLegalRetriever:
                         page_number=payload.get("page_number"),
                         effective_date=payload.get("effective_date"),
                         expiry_date=payload.get("expiry_date"),
-                        document_status=payload.get("document_status"),
+                        document_status=legal_st,
                     ),
                 )
             )

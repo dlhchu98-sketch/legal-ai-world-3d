@@ -24,21 +24,23 @@
     .btn-navy {
       background-color: #0F2544;
       color: #FFFFFF;
-      transition: background-color 0.15s ease;
+      transition: all 0.15s ease;
     }
-    .btn-navy:hover { background-color: #1E3A5F; }
+    .btn-navy:hover:not(:disabled) { background-color: #1E3A5F; }
     .btn-navy:disabled { opacity: 0.55; cursor: not-allowed; }
     .btn-soft {
       background-color: #EFF6FF;
       color: #1D4ED8;
       border: 1px solid #BFDBFE;
-      transition: background-color 0.15s ease;
+      transition: all 0.15s ease;
     }
-    .btn-soft:hover { background-color: #DBEAFE; }
+    .btn-soft:hover:not(:disabled) { background-color: #DBEAFE; }
+    .btn-soft:disabled { opacity: 0.55; cursor: not-allowed; }
     .badge-pass { background: #ECFDF5; color: #047857; border: 1px solid #A7F3D0; }
     .badge-fail { background: #FEF2F2; color: #B91C1C; border: 1px solid #FECACA; }
     .badge-warn { background: #FFFBEB; color: #B45309; border: 1px solid #FDE68A; }
     .badge-blue { background: #EFF6FF; color: #1D4ED8; border: 1px solid #BFDBFE; }
+    .badge-slate { background: #F1F5F9; color: #475569; border: 1px solid #CBD5E1; }
     .nav-active-user {
       background-color: #EFF6FF;
       color: #0F2544;
@@ -46,7 +48,7 @@
       font-weight: 600;
     }
     .nav-active-admin {
-      background-color: rgba(59, 130, 246, 0.18);
+      background-color: rgba(59, 130, 246, 0.2);
       color: #FFFFFF;
       border-right: 3px solid #60A5FA;
       font-weight: 600;
@@ -59,7 +61,7 @@
   <div id="mobileBackdrop" class="fixed inset-0 bg-slate-900/40 z-30 hidden lg:hidden" onclick="window.LegalApp.toggleMobileSidebar(false)"></div>
 
   <div class="flex min-h-screen">
-    <!-- Left Sidebar (Styled dynamically per Portal: User = Light Navy-Accented, Admin = Deep Navy) -->
+    <!-- Left Sidebar (USER = Light Navy-Accented, ADMIN = Deep Navy) -->
     <aside id="sidebar" class="fixed lg:sticky top-0 left-0 z-40 h-screen w-64 bg-white border-r border-slate-200 flex flex-col -translate-x-full lg:translate-x-0 transition-transform">
       <div id="sidebarHeader" class="h-16 px-4 border-b border-slate-200 flex items-center justify-between shrink-0">
         <button onclick="window.LegalApp.navigate(window.LegalApp.state.portal === 'admin' ? 'admin-dashboard' : 'home')" class="flex items-center gap-2.5 text-left">
@@ -76,17 +78,19 @@
         </button>
       </div>
 
-      <nav id="sidebarNav" class="flex-1 py-3 overflow-y-auto space-y-0.5"></nav>
+      <nav id="sidebarNav" class="flex-1 py-2.5 overflow-y-auto space-y-0.5"></nav>
 
-      <!-- Portal Switcher & Disclaimer Footer -->
+      <!-- Portal Switcher & Mandatory Legal Disclaimer Footer -->
       <div id="sidebarFooter" class="p-3 border-t border-slate-200 space-y-2 shrink-0">
         <div id="portalSwitchSlot"></div>
         <div id="sidebarModeBox" class="rounded-xl bg-[#EFF6FF] border border-blue-200 px-3 py-2 text-[11px] text-slate-700">
           <div class="flex items-center justify-between">
-            <span class="font-semibold text-[#0F2544]">Chế độ AI</span>
+            <span class="font-semibold text-[#0F2544]">Phiên bản <span id="sidebarSwVer">v1.0.0</span></span>
             <span id="sidebarModeTag" class="px-1.5 py-0.5 rounded font-bold text-[10px] bg-white text-[#1D4ED8] border border-blue-200">DEMO</span>
           </div>
-          <p class="mt-1 leading-snug text-slate-600">Hỗ trợ tra cứu & dẫn nguồn, không thay thế tư vấn pháp lý chính thức.</p>
+          <p class="mt-1 leading-snug text-slate-600">
+            Hệ thống hỗ trợ tra cứu và tham khảo thông tin pháp luật, không thay thế tư vấn pháp lý chính thức từ luật sư hoặc cơ quan có thẩm quyền.
+          </p>
         </div>
       </div>
     </aside>
@@ -103,15 +107,23 @@
               <span id="portalPill" class="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-[#EFF6FF] text-[#1D4ED8]">USER PORTAL</span>
               <h1 id="pageTitle" class="text-base font-bold text-[#0F2544] truncate">Trang chủ</h1>
             </div>
-            <p id="pageSubtitle" class="text-xs text-slate-500 truncate hidden sm:block">Trợ lý tra cứu pháp luật sử dụng RAG, Multi-Agent và Citation Validator</p>
+            <p id="pageSubtitle" class="text-xs text-slate-500 truncate hidden sm:block">Trợ lý tra cứu pháp luật sử dụng RAG, Agent và cơ chế tự kiểm tra trích dẫn</p>
           </div>
         </div>
-        <div class="flex items-center gap-2.5 shrink-0">
+        <div class="flex items-center gap-2 shrink-0">
+          <a href="/world" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-gradient-to-r from-[#0F2544] to-[#0284C7] text-white hover:opacity-95 shadow-sm">
+            <i data-lucide="globe" class="w-3.5 h-3.5"></i>
+            <span class="hidden sm:inline">3D Legal World</span>
+            <span class="sm:hidden">3D</span>
+          </a>
           <a href="./video.html" target="_blank" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold btn-navy shadow-sm">
             <i data-lucide="play-circle" class="w-3.5 h-3.5"></i>
             <span class="hidden sm:inline">Video thuyết trình</span>
             <span class="sm:hidden">Video</span>
           </a>
+          <span id="headerSwBadge" class="hidden xl:inline-flex items-center px-2 py-1 rounded-md text-[11px] font-semibold badge-slate">
+            v1.0.0
+          </span>
           <span id="headerModeBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold badge-warn">
             <span>DEMO MODE</span>
           </span>
@@ -131,9 +143,9 @@
     </div>
   </div>
 
-  <!-- Source Legal Document Modal -->
+  <!-- Source Legal Document & Version Modal -->
   <div id="docModal" class="fixed inset-0 z-50 hidden bg-slate-900/50 flex items-center justify-center p-4" onclick="if(event.target===this)window.LegalApp.closeSourceDocModal()">
-    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-4xl w-full max-h-[85vh] flex flex-col overflow-hidden">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-4xl w-full max-h-[88vh] flex flex-col overflow-hidden">
       <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-[#0F2544] text-white">
         <h3 id="docModalTitle" class="text-sm font-bold truncate pr-4">Nội dung văn bản gốc</h3>
         <button onclick="window.LegalApp.closeSourceDocModal()" class="p-1 rounded hover:bg-white/15">
@@ -141,6 +153,19 @@
         </button>
       </div>
       <div id="docModalBody" class="p-5 overflow-y-auto"></div>
+    </div>
+  </div>
+
+  <!-- Admin Action / Version Diff / Legal Status Modal -->
+  <div id="actionModal" class="fixed inset-0 z-50 hidden bg-slate-900/50 flex items-center justify-center p-4" onclick="if(event.target===this)window.LegalApp.closeActionModal()">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-4xl w-full max-h-[88vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-[#0F2544] text-white">
+        <h3 id="actionModalTitle" class="text-sm font-bold truncate pr-4">Thao tác quản trị</h3>
+        <button onclick="window.LegalApp.closeActionModal()" class="p-1 rounded hover:bg-white/15">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div id="actionModalBody" class="p-5 overflow-y-auto"></div>
     </div>
   </div>
 
@@ -166,18 +191,40 @@
         portal: initialAdmin ? 'admin' : 'user',
         currentPage: initialAdmin ? 'admin-dashboard' : 'home',
         appMode: 'demo',
+        softwareVersion: '1.0.0',
         currentUser: auth.getCachedUser(),
         activeConversationId: null,
         chatMessages: [],
         lastChatResponse: null,
         pendingQuestion: null,
+        asOfDate: '',
         simulateSelfCorrection: false,
         userDocFilters: { search: '', document_type: '', status: '' },
-        adminDocFilters: { search: '', document_type: '', issuing_authority: '' },
+        adminDocFilters: { search: '', document_type: '', issuing_authority: '', status: '' },
         adminAllowUpdate: false,
+        selectedVersionDocId: '',
+        versionStatusFilter: '',
+        activityActionFilter: '',
+        activitySearch: '',
+        systemCheckTab: 'health',
         historySearch: '',
         savedTab: '',
         citFilter: '',
+      };
+
+      ns.closeActionModal = function () {
+        document.getElementById('actionModal')?.classList.add('hidden');
+      };
+
+      ns.openActionModal = function (title, htmlContent) {
+        const m = document.getElementById('actionModal');
+        const t = document.getElementById('actionModalTitle');
+        const b = document.getElementById('actionModalBody');
+        if (!m || !b) return;
+        if (t) t.textContent = title;
+        b.innerHTML = htmlContent;
+        m.classList.remove('hidden');
+        if (window.lucide) lucide.createIcons();
       };
 
       ns.toggleMobileSidebar = function (show) {
@@ -194,6 +241,10 @@
       };
 
       ns.switchPortal = function (portal) {
+        if (portal === 'admin' && ns.state.currentUser && ns.state.currentUser.role !== 'admin') {
+          toast('Tài khoản người dùng thông thường không có quyền truy cập khu vực Quản trị (ADMIN).', 'error');
+          return;
+        }
         ns.state.portal = portal;
         ns.state.currentPage = portal === 'admin' ? 'admin-dashboard' : 'home';
         try {
@@ -210,6 +261,10 @@
 
       ns.navigate = function (pageId) {
         if (pageId.startsWith('admin-')) {
+          if (ns.state.currentUser && ns.state.currentUser.role !== 'admin') {
+            toast('Bạn không có quyền truy cập chức năng quản trị.', 'error');
+            return;
+          }
           ns.state.portal = 'admin';
         } else {
           ns.state.portal = 'user';
@@ -225,11 +280,14 @@
         const sb = document.getElementById('sidebar');
         const sbHeader = document.getElementById('sidebarHeader');
         const sbFooter = document.getElementById('sidebarFooter');
+        const sbModeBox = document.getElementById('sidebarModeBox');
         const brandTitle = document.getElementById('brandTitle');
         const brandSubtitle = document.getElementById('brandSubtitle');
         const brandLogoBox = document.getElementById('brandLogoBox');
         const portalPill = document.getElementById('portalPill');
         const modeTag = document.getElementById('sidebarModeTag');
+        const swVerEl = document.getElementById('sidebarSwVer');
+        const headerSwEl = document.getElementById('headerSwBadge');
         const headerMode = document.getElementById('headerModeBadge');
         const userLabel = document.getElementById('headerUserLabel');
         const switchSlot = document.getElementById('portalSwitchSlot');
@@ -238,6 +296,7 @@
           sb.className = 'fixed lg:sticky top-0 left-0 z-40 h-screen w-64 bg-[#0F2544] text-slate-100 border-r border-slate-800 flex flex-col -translate-x-full lg:translate-x-0 transition-transform';
           sbHeader.className = 'h-16 px-4 border-b border-slate-800 flex items-center justify-between shrink-0';
           sbFooter.className = 'p-3 border-t border-slate-800 space-y-2 shrink-0';
+          if (sbModeBox) sbModeBox.className = 'rounded-xl bg-slate-800/80 border border-slate-700 px-3 py-2 text-[11px] text-slate-300';
           brandTitle.className = 'text-sm font-bold tracking-tight text-white leading-tight';
           brandSubtitle.className = 'text-[11px] text-blue-200';
           brandSubtitle.textContent = 'Admin Portal';
@@ -248,6 +307,7 @@
           sb.className = 'fixed lg:sticky top-0 left-0 z-40 h-screen w-64 bg-white text-slate-800 border-r border-slate-200 flex flex-col -translate-x-full lg:translate-x-0 transition-transform';
           sbHeader.className = 'h-16 px-4 border-b border-slate-200 flex items-center justify-between shrink-0';
           sbFooter.className = 'p-3 border-t border-slate-200 space-y-2 shrink-0';
+          if (sbModeBox) sbModeBox.className = 'rounded-xl bg-[#EFF6FF] border border-blue-200 px-3 py-2 text-[11px] text-slate-700';
           brandTitle.className = 'text-sm font-bold tracking-tight text-[#0F2544] leading-tight';
           brandSubtitle.className = 'text-[11px] text-slate-500';
           brandSubtitle.textContent = 'User Portal';
@@ -255,6 +315,10 @@
           portalPill.textContent = 'USER PORTAL';
           portalPill.className = 'px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-[#EFF6FF] text-[#1D4ED8]';
         }
+
+        const swTxt = `v${ns.state.softwareVersion || '1.0.0'}`;
+        if (swVerEl) swVerEl.textContent = swTxt;
+        if (headerSwEl) headerSwEl.textContent = swTxt;
 
         const modeUp = (ns.state.appMode || 'demo').toUpperCase();
         if (modeTag) modeTag.textContent = modeUp;
@@ -284,18 +348,20 @@
                 <span>Mở Admin Portal</span>
               </button>
             `;
-          } else {
+          } else if (!ns.state.currentUser) {
             switchSlot.innerHTML = `
               <button onclick="window.LegalApp.switchPortal('admin')"
                 class="w-full py-2 px-3 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold inline-flex items-center justify-center gap-2">
                 <i data-lucide="lock" class="w-3.5 h-3.5"></i>
-                <span>Cổng Quản trị (Admin)</span>
+                <span>Đăng nhập Quản trị</span>
               </button>
             `;
+          } else {
+            // Regular logged-in USER: hide Admin Portal access per Section 4.2
+            switchSlot.innerHTML = '';
           }
         }
 
-        // Render Sidebar Navigation for active Portal ONLY
         const navItems = isAdmin ? ns.ADMIN_NAV : ns.USER_NAV;
         const navEl = document.getElementById('sidebarNav');
         if (navEl) {
@@ -306,7 +372,7 @@
               : (active ? 'nav-active-user' : 'text-slate-700 hover:bg-slate-50');
             return `
               <button onclick="window.LegalApp.navigate('${item.id}')"
-                class="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-left transition ${cls}">
+                class="w-full flex items-center gap-3 px-4 py-2 text-[13px] text-left transition ${cls}">
                 <i data-lucide="${item.icon}" class="w-4 h-4 shrink-0"></i>
                 <span class="truncate">${esc(item.label)}</span>
               </button>
@@ -327,7 +393,17 @@
         if (!main) return;
         try {
           if (ns.state.portal === 'admin') {
-            if (!ns.state.currentUser || ns.state.currentUser.role !== 'admin') {
+            if (ns.state.currentUser && ns.state.currentUser.role !== 'admin') {
+              main.innerHTML = `
+                <div class="max-w-lg mx-auto card p-6 text-center space-y-3 border-red-200 bg-red-50">
+                  <div class="text-base font-bold text-red-800">Truy cập bị từ chối (403 Forbidden)</div>
+                  <p class="text-xs text-red-700">Tài khoản <strong>@${esc(ns.state.currentUser.username)}</strong> có vai trò <code>USER</code>, không được phép truy cập khu vực Quản trị (ADMIN).</p>
+                  <button onclick="window.LegalApp.switchPortal('user')" class="btn-navy px-4 py-2 rounded-lg text-xs font-semibold">Quay về Khu vực Người dùng</button>
+                </div>
+              `;
+              return;
+            }
+            if (!ns.state.currentUser) {
               main.innerHTML = ns.renderAuthForms(true);
               lucide.createIcons();
               return;
@@ -335,12 +411,19 @@
             const adminHandlers = {
               'admin-dashboard': ns.renderAdminDashboard,
               'admin-documents': ns.renderAdminDocuments,
+              'admin-upload': ns.renderAdminUpload,
+              'admin-versions': ns.renderAdminVersions,
+              'admin-update-history': ns.renderAdminUpdateHistory,
+              'admin-software-version': ns.renderAdminSoftwareVersion,
+              'admin-users': ns.renderAdminUsers,
+              'admin-activity-logs': ns.renderAdminActivityLogs,
+              'admin-system-check': ns.renderAdminSystemCheck,
+              'admin-config': ns.renderAdminConfig,
+              // Sub-tools preserved 100%
               'admin-rag': ns.renderAdminRag,
               'admin-agent': ns.renderAdminAgent,
               'admin-citations': ns.renderAdminCitations,
               'admin-testing': ns.renderAdminTesting,
-              'admin-users': ns.renderAdminUsers,
-              'admin-config': ns.renderAdminConfig,
             };
             const fn = adminHandlers[ns.state.currentPage] || ns.renderAdminDashboard;
             await fn(main);
@@ -355,6 +438,7 @@
             documents: ns.renderUserDocuments,
             history: ns.renderUserHistory,
             saved: ns.renderUserSaved,
+            about: ns.renderUserAbout,
             account: ns.renderUserAccount,
           };
           const fn = userHandlers[ns.state.currentPage] || ns.renderUserHome;
@@ -390,6 +474,8 @@
           });
           auth.setSession(res.access_token, res.user);
           ns.state.currentUser = res.user;
+          ns.state.activeConversationId = null;
+          ns.state.chatMessages = [];
           toast(`Xin chào ${res.user.full_name}!`, 'success');
           if (redirectAdmin && res.user.role === 'admin') {
             ns.switchPortal('admin');
@@ -416,6 +502,8 @@
           const res = await api('/api/auth/register', { method: 'POST', body: JSON.stringify(payload) });
           auth.setSession(res.access_token, res.user);
           ns.state.currentUser = res.user;
+          ns.state.activeConversationId = null;
+          ns.state.chatMessages = [];
           toast('Đăng ký thành công!', 'success');
           ns.syncHeaderChrome();
           ns.renderCurrentPage();
@@ -461,6 +549,8 @@
         } catch {}
         auth.clearSession();
         ns.state.currentUser = null;
+        ns.state.activeConversationId = null;
+        ns.state.chatMessages = [];
         toast('Đã đăng xuất.', 'info');
         ns.switchPortal('user');
       };
@@ -468,8 +558,9 @@
       // Bootstrapping
       async function init() {
         const status = await api('/api/status').catch(() => null);
-        if (status && status.app_mode) {
-          ns.state.appMode = status.app_mode;
+        if (status) {
+          if (status.app_mode) ns.state.appMode = status.app_mode;
+          if (status.software_version) ns.state.softwareVersion = status.software_version;
         }
         if (auth.getToken()) {
           try {

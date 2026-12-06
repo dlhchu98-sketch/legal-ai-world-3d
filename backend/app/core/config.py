@@ -17,6 +17,7 @@ class Settings(BaseSettings):
 
     app_name: str = "LEGAL ASSISTANT"
     app_full_name: str = "Trợ lý tra cứu pháp luật sử dụng RAG, Agent và cơ chế tự kiểm tra trích dẫn"
+    software_version: str = os.getenv("SOFTWARE_VERSION", "1.0.0")
     app_mode: str = os.getenv("APP_MODE", "demo")  # demo | live
     app_host: str = "0.0.0.0"
     app_port: int = 8000
@@ -54,6 +55,9 @@ class Settings(BaseSettings):
         "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
     )
 
+    # Upload validation limits
+    max_upload_size_mb: int = int(os.getenv("MAX_UPLOAD_SIZE_MB", "50"))
+
     # Tự động quét thư mục văn bản pháp luật khi khởi động
     auto_scan_on_startup: bool = True
 
@@ -73,10 +77,15 @@ class Settings(BaseSettings):
     def legal_documents_dir(self) -> Path:
         return self.data_dir / "legal_documents"
 
+    @property
+    def legal_versions_dir(self) -> Path:
+        return self.data_dir / "legal_document_versions"
+
 
 @lru_cache
 def get_settings() -> Settings:
     settings = Settings()
     settings.questions_dir.mkdir(parents=True, exist_ok=True)
     settings.legal_documents_dir.mkdir(parents=True, exist_ok=True)
+    settings.legal_versions_dir.mkdir(parents=True, exist_ok=True)
     return settings

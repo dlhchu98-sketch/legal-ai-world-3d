@@ -10,6 +10,7 @@ data/*.db-shm
 data/qdrant_storage/
 data/legal_documents/*
 !data/legal_documents/.gitkeep
+data/legal_document_versions/
 frontend/node_modules/
 frontend/.next/
 .DS_Store

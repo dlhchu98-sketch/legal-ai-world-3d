@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from backend.app.core.config import get_settings
 from backend.app.core.database import (
     CitationRecordORM,
+    DocumentVersionORM,
     EvaluationRunORM,
     LegalChunkORM,
     LegalDocumentORM,
@@ -207,13 +208,19 @@ class LegalDataService:
         for r in filtered_rows:
             chunk_rows = db.execute(
                 select(LegalChunkORM)
-                .where(LegalChunkORM.document_id == r.document_id)
+                .where(
+                    LegalChunkORM.document_id == r.document_id,
+                    LegalChunkORM.is_active_version.is_(True),
+                )
                 .order_by(LegalChunkORM.chunk_index)
             ).scalars().all()
             chunks = [
                 LegalChunk(
                     chunk_id=c.chunk_id,
                     document_id=c.document_id,
+                    version_id=c.version_id,
+                    version_number=c.version_number or 1,
+                    is_active_version=bool(c.is_active_version),
                     document_number=c.document_number,
                     document_title=c.document_title,
                     part=c.part,
@@ -263,7 +270,7 @@ class LegalDataService:
         limit: int = 100,
     ) -> list[CitationLogItem]:
         stmt = select(CitationRecordORM).order_by(desc(CitationRecordORM.created_at)).limit(limit)
-        if status and status.upper() in {"PASS", "FAIL", "UNVERIFIED"}:
+        if status and status.upper() in {"PASS", "FAIL", "NEEDS_REVIEW", "UNVERIFIED"}:
             stmt = stmt.where(CitationRecordORM.validation_status == status.upper())
         rows = db.execute(stmt).scalars().all()
         return [
@@ -288,8 +295,10 @@ class LegalDataService:
         ]
 
     def get_statistics(self, db: Session, current_mode: str) -> StatisticsResponse:
+        settings = get_settings()
         loaded_q, categories, _ = self.get_categories()
         total_documents = db.query(LegalDocumentORM).count()
+        total_versions = max(db.query(DocumentVersionORM).count(), total_documents)
 
         history_rows = db.execute(select(QueryHistoryORM).order_by(QueryHistoryORM.created_at)).scalars().all()
         total_queries = len(history_rows)
@@ -320,11 +329,13 @@ class LegalDataService:
         is_demo_data = current_mode == "demo" or any(h.is_mock for h in history_rows)
         return StatisticsResponse(
             app_mode=current_mode,
+            software_version=settings.software_version,
             is_demo_data=is_demo_data,
             total_question_categories=len(categories),
             expected_question_categories=len(categories) if loaded_q else 17,
             total_questions=len(self._questions),
             total_documents=total_documents,
+            total_versions=total_versions,
             total_queries=total_queries,
             pass_count=pass_count,
             fail_count=fail_count,

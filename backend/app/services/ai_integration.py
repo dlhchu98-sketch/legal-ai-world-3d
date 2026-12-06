@@ -2,21 +2,21 @@
 Lớp tích hợp AI (AI Integration Adapter — Đỗ Lê Hân phụ trách phần tích hợp Backend).
 
 Vai trò:
-- Kết nối Backend FastAPI với module RAG (Nguyễn Thanh Hiền) và module Agent + Citation Validator (Đặng Thị Ngọc Ánh)
-  mà KHÔNG viết lại hay phá vỡ hợp đồng module của thành viên khác.
-- Chuẩn hóa phản hồi theo hợp đồng API (Mục 5.1) với đầy đủ 7 bước theo dõi tiến trình thật
-  và cấu trúc kết quả A-E (Kết luận, Phân tích tình huống, Căn cứ pháp lý, Kết quả kiểm chứng, Giới hạn).
+- Kết nối Backend FastAPI với module RAG (Nguyễn Thanh Hiền) và module Agent + Citation Validator (Đặng Thị Ngọc Ánh).
+- Chuẩn hóa phản hồi với đầy đủ 7 bước theo dõi tiến trình thật, cấu trúc 6 phần chuẩn (Mục 5.2)
+  và cấu trúc kết quả A-E (tương thích ngược).
 - Thực hiện kiểm tra trích dẫn 6 tiêu chí trên dữ liệu thật trong DB + CitationValidator (không để LLM tự xác nhận).
 """
 
 from __future__ import annotations
 
 import re
+from datetime import date
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from agent.validator import CitationValidator
-from backend.app.core.database import LegalChunkORM, LegalDocumentORM
+from backend.app.core.database import DocumentVersionORM, LegalChunkORM, LegalDocumentORM
 from backend.app.schemas.legal import (
     AgentAnalyzeResponse,
     ChatResponse,
@@ -29,16 +29,17 @@ from backend.app.schemas.legal import (
     ProcessingStepItem,
     RagSearchHit,
     RagSearchResponse,
+    StructuredAnswerSections,
     ValidationDetailItem,
 )
-from rag.pipeline import evaluate_document_validity
+from rag.pipeline import evaluate_document_validity, normalize_date_str
 from rag.retriever import QdrantLegalRetriever
 
 
 DOMAIN_RULES: list[tuple[list[str], str]] = [
-    (["hợp đồng lao động", "lao động", "lương", "thử việc", "sa thải", "bảo hiểm xã hội", "nghỉ phép", "tăng ca", "thai sản", "thất nghiệp"], "Lao động"),
-    (["sinh viên", "học sinh", "nghỉ học", "học phí", "tuyển sinh", "tín chỉ", "trường đại học", "học bổng"], "Giáo dục"),
-    (["giao thông", "nồng độ cồn", "giấy phép lái xe", "bằng lái", "vượt đèn đỏ", "phạt nguội", "tai nạn giao thông"], "Giao thông"),
+    (["hợp đồng lao động", "lao động", "nghỉ việc", "lương", "thử việc", "sa thải", "bảo hiểm xã hội", "nghỉ phép", "tăng ca", "thai sản", "thất nghiệp"], "Lao động"),
+    (["sinh viên", "học sinh", "nghỉ học", "học phí", "tuyển sinh", "tín chỉ", "trường đại học", "học bổng", "giáo dục"], "Giáo dục"),
+    (["giao thông", "nồng độ cồn", "giấy phép lái xe", "bằng lái", "vượt đèn đỏ", "phạt nguội", "tai nạn giao thông", "đường bộ"], "Giao thông"),
     (["đất đai", "sổ đỏ", "tách thửa", "nhà ở", "thuê nhà", "chung cư", "chuyển nhượng đất"], "Đất đai & Nhà ở"),
     (["hôn nhân", "ly hôn", "kết hôn", "con chung", "tài sản chung", "cấp dưỡng", "nuôi con"], "Hôn nhân & Gia đình"),
     (["thừa kế", "di chúc", "di sản"], "Thừa kế"),
@@ -117,6 +118,8 @@ def _compute_verification_label(citation_status: str, citations: list[CitationIt
         if any_unverified_validity:
             return "Đã xác minh nguồn (Chưa xác minh được hiệu lực)"
         return "Đã xác minh"
+    if citation_status == "NEEDS_REVIEW":
+        return "Cần kiểm tra thêm (NEEDS_REVIEW)"
     if citation_status == "FAIL":
         return "Không hợp lệ"
     return "Chưa đủ bằng chứng"
@@ -139,6 +142,14 @@ def _evaluate_citation_checks(db: Session, cit: CitationItem, is_mock: bool) -> 
 
     doc_row = db.get(LegalDocumentORM, cit.document_id) if cit.document_id else None
     chunk_row = db.get(LegalChunkORM, cit.chunk_id) if cit.chunk_id else None
+
+    if doc_row is not None:
+        cit.issuing_authority = cit.issuing_authority or doc_row.issuing_authority
+        cit.issue_date = cit.issue_date or doc_row.issue_date
+        cit.effective_date = cit.effective_date or doc_row.effective_date
+        cit.expiry_date = cit.expiry_date or doc_row.expiry_date
+        cit.version_id = cit.version_id or doc_row.current_version_id
+        cit.version_number = cit.version_number or doc_row.current_version_number or 1
 
     doc_exists = doc_row is not None
     number_valid = bool(
@@ -189,10 +200,9 @@ def _evaluate_citation_checks(db: Session, cit: CitationItem, is_mock: bool) -> 
 
 def enrich_chat_response(db: Session, response: ChatResponse) -> ChatResponse:
     """
-    Bổ sung các trường hợp đồng API Mục 5.1, tiến trình 7 bước thật và cấu trúc A-E
-    mà vẫn giữ nguyên 100% các trường hiện có.
+    Bổ sung các trường hợp đồng API, cấu trúc 6 phần chuẩn (Mục 5.2), tiến trình 7 bước thật
+    và cấu trúc A-E mà vẫn giữ nguyên 100% các trường hiện có.
     """
-    # 1. Chuẩn hóa từng citation (đồng bộ alias document_title, quoted_text, source_url, checks)
     validation_details: list[ValidationDetailItem] = []
     for idx, cit in enumerate(response.citations, start=1):
         cit.document_title = cit.document_title or cit.document_name
@@ -203,11 +213,13 @@ def enrich_chat_response(db: Session, response: ChatResponse) -> ChatResponse:
         cit.checks = checks
         cit.support_status = support_status  # type: ignore[assignment]
         loc = " · ".join(p for p in [cit.chapter, cit.article, cit.clause, cit.point] if p) or "Toàn văn / chưa tách Điều"
+        ver_label = f"Version {cit.version_number}" if cit.version_number else "Version 1"
         validation_details.append(
             ValidationDetailItem(
                 citation_index=idx,
                 document_title=cit.document_title,
                 document_number=cit.document_number,
+                version_label=ver_label,
                 location=loc,
                 validation_status=cit.validation_status,
                 support_status=support_status,
@@ -222,7 +234,6 @@ def enrich_chat_response(db: Session, response: ChatResponse) -> ChatResponse:
         response.citation_status, response.citations, response.is_mock
     )
 
-    # 2. Tạo cấu trúc A (Kết luận), B (Phân tích), E (Giới hạn) trung thực từ kết quả thật
     if not response.conclusion:
         first_para = next((p.strip() for p in response.answer.split("\n\n") if p.strip()), response.answer)
         response.conclusion = first_para
@@ -237,6 +248,32 @@ def enrich_chat_response(db: Session, response: ChatResponse) -> ChatResponse:
         else:
             response.explanation = "Chưa có phân rã chi tiết bổ sung cho tình huống này."
 
+    # Đảm bảo structured_sections 6 phần luôn đầy đủ cho cả DEMO mode và LIVE mode
+    if not response.structured_sections.issue_summary:
+        domain_guess = (
+            response.analysis[0].legal_domain
+            if response.analysis and response.analysis[0].legal_domain
+            else detect_legal_domain(response.question)
+        )
+        basis_items = [
+            f"- {c.document_name} (Số hiệu: {c.document_number or 'Chưa xác định'} | Cơ quan: {c.issuing_authority or 'Chưa xác định'} | "
+            f"Ngày ban hành: {c.issue_date or 'Chưa xác định'} | Hiệu lực: {c.effective_date or 'Chưa xác định'} | "
+            f"Vị trí: {' · '.join(p for p in [c.article, c.clause, c.point] if p) or 'N/A'})"
+            for c in response.citations
+        ]
+        response.structured_sections = StructuredAnswerSections(
+            issue_summary=f"Vấn đề pháp lý thuộc lĩnh vực {domain_guess}: {response.question}",
+            legal_basis_summary="\n".join(basis_items) if basis_items else "Chưa có căn cứ pháp lý xác thực được truy xuất.",
+            analysis_explanation=response.explanation,
+            conclusion=response.conclusion,
+            reference_sources_note=(
+                f"Có {len(response.citations)} nguồn trích dẫn đính kèm để xem chi tiết nội dung văn bản."
+                if response.citations
+                else "Chưa có nguồn tham khảo phù hợp."
+            ),
+            citation_status_summary=f"{response.citation_status} — {response.verification_label}",
+        )
+
     limitations: list[str] = []
     if response.is_mock:
         limitations.append("Hệ thống đang vận hành ở chế độ DEMO (is_mock=true); chưa truy xuất văn bản pháp luật thật từ Qdrant.")
@@ -246,10 +283,11 @@ def enrich_chat_response(db: Session, response: ChatResponse) -> ChatResponse:
         limitations.append("Một hoặc nhiều văn bản trích dẫn chưa có đủ dữ liệu xác minh tình trạng hiệu lực hiện hành.")
     if response.citation_status != "PASS":
         limitations.append("Kết quả chưa đạt trạng thái Đã xác minh (PASS); cần đối chiếu thêm văn bản quy phạm pháp luật gốc.")
-    limitations.append("Nội dung chỉ phục vụ mục đích tra cứu và học tập, không thay thế tư vấn pháp lý chính thức của luật sư.")
+    limitations.append(
+        "Hệ thống hỗ trợ tra cứu và tham khảo thông tin pháp luật, không thay thế tư vấn pháp lý chính thức từ luật sư hoặc cơ quan có thẩm quyền."
+    )
     response.limitations = limitations
 
-    # 3. Xây dựng tiến trình 7 bước phản ánh trạng thái THẬT từ Backend (không giả lập toàn xanh)
     trace_by_stage = {t.stage: t for t in response.pipeline_trace}
     retrieval_trace = trace_by_stage.get("retrieval_planning")
     validator_trace = trace_by_stage.get("citation_validator")
@@ -364,26 +402,44 @@ def search_rag_corpus(
     query: str,
     top_k: int = 5,
     score_threshold: float = 0.25,
+    as_of_date: str | None = None,
+    version_id: str | None = None,
 ) -> RagSearchResponse:
     available, detail = retriever.is_available()
+    norm_as_of = normalize_date_str(as_of_date) if as_of_date else None
+    parsed_as_of = date.fromisoformat(norm_as_of) if norm_as_of else None
+
     if not available:
         return RagSearchResponse(
             query=query,
+            as_of_date=norm_as_of,
             qdrant_available=False,
             detail=detail,
             total_hits=0,
             hits=[],
         )
-    evidences = retriever.search(query=query, top_k=top_k, score_threshold=score_threshold)
+    evidences = retriever.search(
+        query=query,
+        top_k=top_k,
+        score_threshold=score_threshold,
+        as_of_date=norm_as_of,
+        version_id=version_id,
+    )
     hits: list[RagSearchHit] = []
     for ev in evidences:
-        validity_label, _ = evaluate_document_validity(ev.effective_date, ev.expiry_date, ev.document_status)
+        validity_label, _ = evaluate_document_validity(
+            ev.effective_date, ev.expiry_date, ev.document_status, as_of=parsed_as_of
+        )
         hits.append(
             RagSearchHit(
                 chunk_id=ev.chunk_id,
                 document_id=ev.document_id,
+                version_id=ev.version_id,
+                version_number=ev.version_number,
                 document_name=ev.document_name,
                 document_number=ev.document_number,
+                issuing_authority=ev.issuing_authority,
+                issue_date=ev.issue_date,
                 chapter=ev.chapter,
                 article=ev.article,
                 clause=ev.clause,
@@ -391,11 +447,13 @@ def search_rag_corpus(
                 content=ev.content,
                 relevance_score=ev.relevance_score,
                 effective_date=ev.effective_date,
+                expiry_date=ev.expiry_date,
                 validity_status=validity_label,
             )
         )
     return RagSearchResponse(
         query=query,
+        as_of_date=norm_as_of,
         qdrant_available=True,
         detail=detail,
         total_hits=len(hits),
@@ -408,7 +466,7 @@ def validate_citation_against_corpus(
     payload: CitationValidateRequest,
 ) -> CitationValidateResponse:
     """
-    Kiểm tra trực tiếp một trích dẫn theo 6 tiêu chí thực tế (Mục 6.2):
+    Kiểm tra trực tiếp một trích dẫn theo 6 tiêu chí thực tế (trên phiên bản dữ liệu đang ACTIVE):
     1. Văn bản có tồn tại không?
     2. Số hiệu có đúng không?
     3. Điều/Khoản/Điểm có tồn tại không?
@@ -418,7 +476,6 @@ def validate_citation_against_corpus(
     """
     validator = CitationValidator()
 
-    # Tìm văn bản trong DB nếu có cung cấp document_number hoặc document_name
     matched_doc: LegalDocumentORM | None = None
     if payload.document_number and payload.document_number.strip():
         num_q = payload.document_number.strip().lower()
@@ -433,7 +490,10 @@ def validate_citation_against_corpus(
     matched_chunk: LegalChunkORM | None = None
     if matched_doc is not None:
         chunks = db.execute(
-            select(LegalChunkORM).where(LegalChunkORM.document_id == matched_doc.document_id)
+            select(LegalChunkORM).where(
+                LegalChunkORM.document_id == matched_doc.document_id,
+                LegalChunkORM.is_active_version.is_(True),
+            )
         ).scalars().all()
         if payload.article:
             art_norm = re.sub(r"\s+", " ", payload.article.strip().lower())
@@ -447,7 +507,6 @@ def validate_citation_against_corpus(
         elif chunks:
             matched_chunk = chunks[0]
 
-    # Xác định 6 tiêu chí
     doc_exists = matched_doc is not None
     number_valid: bool | None = None
     if payload.document_number:
@@ -483,7 +542,6 @@ def validate_citation_against_corpus(
         )
         validity_verified = val_label not in {"Chưa xác định", "Hết hiệu lực"}
 
-    # Nếu người dùng nêu cụ thể số hiệu hoặc điều luật mà không tồn tại trong DB khi DB có dữ liệu -> FAIL
     total_docs_in_db = db.query(LegalDocumentORM).count()
     if total_docs_in_db > 0 and (payload.document_number or payload.document_name) and not doc_exists:
         return CitationValidateResponse(
@@ -525,7 +583,7 @@ def validate_citation_against_corpus(
             claim=payload.claim,
             validation_status="FAIL",
             support_status="UNSUPPORTED",
-            reason=f"Không tồn tại cấu trúc trích dẫn '{payload.article or ''} {payload.clause or ''}'.strip() trong văn bản '{matched_doc.title}'.",
+            reason=f"Không tồn tại cấu trúc trích dẫn '{payload.article or ''} {payload.clause or ''}'.strip() trong phiên bản đang hoạt động của '{matched_doc.title}'.",
             overlap_ratio=0.0,
             checks=CitationChecks(
                 document_exists=True,
@@ -538,7 +596,6 @@ def validate_citation_against_corpus(
             matched_document_id=matched_doc.document_id,
         )
 
-    # Đối chiếu hỗ trợ ngữ nghĩa bằng CitationValidator của Ánh
     val_res = validator.validate(claim=payload.claim, evidence=evidence_text, is_mock_source=False)
     supports_claim = val_res.status == "PASS"
 

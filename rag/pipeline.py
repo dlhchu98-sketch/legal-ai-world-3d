@@ -36,6 +36,8 @@ class ChunkValidationError(ValueError):
 class LegalDocumentChunk:
     chunk_id: str
     document_id: str = ""
+    version_id: str | None = None
+    version_number: int = 1
     document_name: str = ""
     document_number: str | None = None
     document_type: str | None = None
@@ -589,6 +591,8 @@ def chunk_legal_document(
     filename: str,
     metadata: dict[str, Any] | None = None,
     document_id: str | None = None,
+    version_id: str | None = None,
+    version_number: int = 1,
 ) -> list[LegalDocumentChunk]:
     """
     Chia chunk theo cấu trúc pháp luật Việt Nam: Phần -> Chương -> Mục -> Điều -> Khoản -> Điểm.
@@ -605,6 +609,7 @@ def chunk_legal_document(
 
     meta = metadata or extract_metadata_from_header(cleaned, filename)
     doc_id = document_id or meta.get("document_id") or Path(filename).stem
+    id_prefix = f"{doc_id}-v{version_number}" if version_number > 1 else doc_id
     doc_title = meta.get("title") or Path(filename).stem
     doc_number = meta.get("document_number")
     doc_type = meta.get("document_type")
@@ -625,11 +630,13 @@ def chunk_legal_document(
 
     if not has_structure:
         # Không nhận diện được cấu trúc pháp luật -> giữ nguyên nội dung, đánh dấu cần kiểm tra, KHÔNG tạo cấu trúc giả
-        chunk_id = f"{doc_id}-chunk-0001"
+        chunk_id = f"{id_prefix}-chunk-0001"
         return [
             LegalDocumentChunk(
                 chunk_id=chunk_id,
                 document_id=doc_id,
+                version_id=version_id,
+                version_number=version_number,
                 document_name=doc_title,
                 document_number=doc_number,
                 document_type=doc_type,
@@ -690,11 +697,13 @@ def chunk_legal_document(
             return
         chunk_seq += 1
         body = "\n".join(non_empty)
-        chunk_id = f"{doc_id}-chunk-{chunk_seq:04d}"
+        chunk_id = f"{id_prefix}-chunk-{chunk_seq:04d}"
         chunks.append(
             LegalDocumentChunk(
                 chunk_id=chunk_id,
                 document_id=doc_id,
+                version_id=version_id,
+                version_number=version_number,
                 document_name=doc_title,
                 document_number=doc_number,
                 document_type=doc_type,
