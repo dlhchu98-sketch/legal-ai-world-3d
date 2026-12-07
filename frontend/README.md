@@ -34,3 +34,4 @@ frontend/
 | Phiên bản | Trạng thái | Mô tả | Commit |
 |---|---|---|---|
 | **UI_01** | Bất biến (Baseline) | Khởi tạo giao diện gốc đầy đủ (Next.js `src/` + LEGAL AI WORLD 3D `world-3d/` + kết nối FastAPI) | `feat(ui): create UI_01` |
+| **UI_02** | Đang sử dụng | Galaxy Splash (Cân tách nền) + Trang Intro, 11 mô hình 3D chân thực, định nghĩa SV Bách Khoa + link Google, 5 Video Câu chuyện 3D có nhân vật, Chatbot Galaxy kiểu ChatGPT, Admin đo độ chính xác & Swagger Explorer | `feat(ui): create UI_02` |

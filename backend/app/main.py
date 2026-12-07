@@ -122,6 +122,14 @@ def create_app() -> FastAPI:
             return FileResponse(video_page, media_type="text/html")
         return _serve_spa()
 
+    @app.get("/swagger", include_in_schema=False)
+    @app.get("/swagger.html", include_in_schema=False)
+    def serve_swagger_explorer():
+        sw_page = STATIC_DIR / "swagger.html"
+        if sw_page.exists():
+            return FileResponse(sw_page, media_type="text/html")
+        return _serve_spa()
+
     @app.get("/", include_in_schema=False)
     @app.get("/world", include_in_schema=False)
     @app.get("/world.html", include_in_schema=False)
