@@ -7,6 +7,9 @@
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 
 export class LegalWorldScene {
   constructor(container, labelsContainer, callbacks = {}) {
@@ -17,6 +20,8 @@ export class LegalWorldScene {
     this.scene = null;
     this.camera = null;
     this.renderer = null;
+    this.composer = null;
+    this.bloomPass = null;
     this.controls = null;
     this.clock = new THREE.Clock();
     this.rafId = null;
@@ -31,12 +36,16 @@ export class LegalWorldScene {
     this.zoneGroups = {};
     this.zoneAnchors = [];
     this.domainMeshes = [];
+    this.domainPedestals = {};
+    this.activeDomainId = null;
     this.hoveredObject = null;
     this.activeZoneId = 'overview';
 
     // Animated scene elements
     this.scalesBeam = null;
     this.centralRing = null;
+    this.centralEnergyOrb = null;
+    this.volumetricBeams = [];
     this.ragDocs = [];
     this.ragCube = null;
     this.agentCore = null;
@@ -48,6 +57,7 @@ export class LegalWorldScene {
     this.arenaSatellites = null;
     this.dataPackets = [];
     this.ambientParticles = null;
+    this.starDustParticles = null;
 
     // Camera animation state
     this.cameraAnim = null;
@@ -97,10 +107,10 @@ export class LegalWorldScene {
     const width = this.container.clientWidth || window.innerWidth;
     const height = this.container.clientHeight || window.innerHeight;
 
-    // Scene & Atmospheric Fog
+    // Scene & Mystical Dark Fantasy Atmospheric Fog (Midnight Navy #080B1E)
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x07142b);
-    this.scene.fog = new THREE.FogExp2(0x081732, 0.0082);
+    this.scene.background = new THREE.Color(0x080b1e);
+    this.scene.fog = new THREE.FogExp2(0x0a0d24, 0.0086);
 
     // Camera (Isometric-inspired wide architectural perspective)
     this.camera = new THREE.PerspectiveCamera(42, width / height, 0.5, 220);
@@ -117,9 +127,20 @@ export class LegalWorldScene {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.15;
+    this.renderer.toneMappingExposure = 1.12;
     this.container.innerHTML = '';
     this.container.appendChild(this.renderer.domElement);
+
+    // Subtle Selective Bloom (UnrealBloomPass) — dreamy mystical glow without washing out readability
+    try {
+      this.composer = new EffectComposer(this.renderer);
+      this.composer.addPass(new RenderPass(this.scene, this.camera));
+      this.bloomPass = new UnrealBloomPass(new THREE.Vector2(width, height), 0.36, 0.65, 0.72);
+      this.composer.addPass(this.bloomPass);
+    } catch (bloomErr) {
+      console.warn('Bloom postprocessing skipped:', bloomErr);
+      this.composer = null;
+    }
 
     // OrbitControls
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
@@ -170,96 +191,121 @@ export class LegalWorldScene {
   }
 
   _initMaterials() {
+    // Mystical Dark Fantasy Palette: 65% Midnight (#080B1E), 20% Deep Purple (#21123F),
+    // 10% Magic Cyan (#35D9F2) / Mystic Violet (#8B5CF6), 5% Royal Gold (#D6B36A) / Mystic Pink (#D946EF)
     this.mats = {
       marbleWhite: new THREE.MeshStandardMaterial({
-        color: 0xeef5ff,
-        roughness: 0.35,
-        metalness: 0.08,
+        color: 0xe6e8fa,
+        roughness: 0.34,
+        metalness: 0.14,
       }),
       softIce: new THREE.MeshStandardMaterial({
-        color: 0xdbeafe,
-        roughness: 0.42,
-        metalness: 0.1,
+        color: 0x2a1d4f,
+        roughness: 0.38,
+        metalness: 0.25,
       }),
       deepNavy: new THREE.MeshStandardMaterial({
-        color: 0x0f2544,
-        roughness: 0.38,
+        color: 0x10132e,
+        roughness: 0.36,
+        metalness: 0.42,
+      }),
+      deepPurple: new THREE.MeshStandardMaterial({
+        color: 0x21123f,
+        roughness: 0.4,
         metalness: 0.35,
       }),
       royalBlue: new THREE.MeshStandardMaterial({
-        color: 0x1d4ed8,
+        color: 0x4c1d95,
         roughness: 0.32,
-        metalness: 0.28,
+        metalness: 0.38,
       }),
       slateBase: new THREE.MeshStandardMaterial({
-        color: 0x162b4d,
-        roughness: 0.55,
-        metalness: 0.25,
+        color: 0x12122e,
+        roughness: 0.45,
+        metalness: 0.36,
       }),
       legalGold: new THREE.MeshStandardMaterial({
-        color: 0xe5b94c,
-        roughness: 0.24,
-        metalness: 0.85,
-        emissive: 0x5c3d06,
-        emissiveIntensity: 0.35,
+        color: 0xd6b36a,
+        roughness: 0.22,
+        metalness: 0.88,
+        emissive: 0x6b4e16,
+        emissiveIntensity: 0.45,
       }),
       cyanGlow: new THREE.MeshStandardMaterial({
-        color: 0x22d3ee,
-        emissive: 0x06b6d4,
-        emissiveIntensity: 1.4,
+        color: 0x35d9f2,
+        emissive: 0x35d9f2,
+        emissiveIntensity: 1.45,
         roughness: 0.15,
-        metalness: 0.2,
+        metalness: 0.25,
+      }),
+      violetGlow: new THREE.MeshStandardMaterial({
+        color: 0x8b5cf6,
+        emissive: 0x8b5cf6,
+        emissiveIntensity: 1.35,
+        roughness: 0.18,
+        metalness: 0.25,
+      }),
+      pinkGlow: new THREE.MeshStandardMaterial({
+        color: 0xd946ef,
+        emissive: 0xd946ef,
+        emissiveIntensity: 1.25,
+        roughness: 0.2,
+        metalness: 0.25,
       }),
       holoGlass: new THREE.MeshPhysicalMaterial({
-        color: 0x67e8f9,
+        color: 0x8b5cf6,
         transparent: true,
         opacity: 0.32,
-        roughness: 0.1,
-        metalness: 0.1,
-        transmission: 0.45,
+        roughness: 0.08,
+        metalness: 0.15,
+        transmission: 0.48,
       }),
       blueGlass: new THREE.MeshStandardMaterial({
-        color: 0x38bdf8,
+        color: 0x35d9f2,
         transparent: true,
         opacity: 0.42,
         roughness: 0.12,
-        metalness: 0.4,
-        emissive: 0x0284c7,
-        emissiveIntensity: 0.35,
+        metalness: 0.45,
+        emissive: 0x8b5cf6,
+        emissiveIntensity: 0.42,
       }),
       water: new THREE.MeshStandardMaterial({
-        color: 0x0c345a,
-        roughness: 0.12,
-        metalness: 0.65,
-        emissive: 0x082f49,
-        emissiveIntensity: 0.35,
+        color: 0x110e2e,
+        roughness: 0.08,
+        metalness: 0.82,
+        emissive: 0x21123f,
+        emissiveIntensity: 0.52,
       }),
       treeFoliageA: new THREE.MeshStandardMaterial({
-        color: 0x10b981,
-        roughness: 0.62,
-        metalness: 0.05,
+        color: 0x2e1f5e,
+        emissive: 0x4c1d95,
+        emissiveIntensity: 0.22,
+        roughness: 0.52,
+        metalness: 0.12,
       }),
       treeFoliageB: new THREE.MeshStandardMaterial({
-        color: 0x0d9488,
-        roughness: 0.58,
-        metalness: 0.08,
+        color: 0x164e63,
+        emissive: 0x0891b2,
+        emissiveIntensity: 0.24,
+        roughness: 0.5,
+        metalness: 0.14,
       }),
       treeTrunk: new THREE.MeshStandardMaterial({
-        color: 0x7c5c43,
-        roughness: 0.85,
+        color: 0x4b384c,
+        roughness: 0.8,
       }),
     };
   }
 
   _setupLighting() {
-    // Clean soft hemisphere
-    const hemi = new THREE.HemisphereLight(0xdbeafe, 0x09162e, 1.15);
-    hemi.position.set(0, 40, 0);
+    // Mystical twilight hemisphere (soft silver-violet sky + deep midnight-purple bounce)
+    const hemi = new THREE.HemisphereLight(0xc4b5fd, 0x080b1e, 1.05);
+    hemi.position.set(0, 42, 0);
     this.scene.add(hemi);
 
-    // Main cinematic sunlight
-    const dirLight = new THREE.DirectionalLight(0xfff7e6, 1.65);
-    dirLight.position.set(28, 42, 22);
+    // Key moonlight / warm royal gold architectural sun
+    const dirLight = new THREE.DirectionalLight(0xefe6ff, 1.5);
+    dirLight.position.set(28, 44, 22);
     dirLight.castShadow = true;
     dirLight.shadow.mapSize.width = 2048;
     dirLight.shadow.mapSize.height = 2048;
@@ -273,66 +319,82 @@ export class LegalWorldScene {
     dirLight.shadow.bias = -0.0005;
     this.scene.add(dirLight);
 
-    // Cyan futuristic rim light
-    const cyanRim = new THREE.DirectionalLight(0x22d3ee, 0.75);
-    cyanRim.position.set(-30, 18, -24);
+    // Magic Cyan & Mystic Violet opposing rim lights
+    const cyanRim = new THREE.DirectionalLight(0x35d9f2, 0.85);
+    cyanRim.position.set(-30, 20, -24);
     this.scene.add(cyanRim);
 
-    // Warm gold center monument glow
-    const centerGold = new THREE.PointLight(0xfbbf24, 2.2, 22);
-    centerGold.position.set(0, 9.5, 0);
+    const violetRim = new THREE.DirectionalLight(0x8b5cf6, 0.72);
+    violetRim.position.set(22, 16, -28);
+    this.scene.add(violetRim);
+
+    // Royal Gold & Mystic Violet central sanctuary lights
+    const centerGold = new THREE.PointLight(0xd6b36a, 2.5, 24);
+    centerGold.position.set(0, 9.8, 0);
     this.scene.add(centerGold);
 
-    // Zone accent point lights
+    const centerViolet = new THREE.PointLight(0x8b5cf6, 2.2, 22);
+    centerViolet.position.set(0, 4.2, 0);
+    this.scene.add(centerViolet);
+
+    // Zone accent lights harmonized to the Mystical Dark Fantasy palette
     const accents = [
-      [0x38bdf8, -15, 7, -10],
-      [0x22d3ee, 15, 7, -10],
-      [0x60a5fa, 15, 7, 12],
-      [0xf59e0b, -15, 7, 12],
-      [0x34d399, 0, 8, -18],
+      [0x8b5cf6, -15, 7.5, -10], // Legal Discovery (Mystic Violet + Cyan)
+      [0x35d9f2, 15, 7.5, -10],  // RAG Library (Magic Cyan)
+      [0xa78bfa, 15, 7.5, 12],   // AI Agent Center (Violet)
+      [0xd6b36a, -15, 7.5, 12],  // Citation Validator (Royal Gold)
+      [0xd946ef, 0, 8.2, -18],   // Demo Arena (Mystic Pink-Violet)
     ];
     accents.forEach(([col, x, y, z]) => {
-      const pl = new THREE.PointLight(col, 1.6, 20);
+      const pl = new THREE.PointLight(col, 1.8, 22);
       pl.position.set(x, y, z);
       this.scene.add(pl);
     });
   }
 
   _buildSkyAndParticles() {
-    // Distant subtle architectural horizon rings
-    const outerRingGeo = new THREE.RingGeometry(33, 33.25, 96);
-    const outerRingMat = new THREE.MeshBasicMaterial({
-      color: 0x22d3ee,
-      transparent: true,
-      opacity: 0.24,
-      side: THREE.DoubleSide,
-    });
-    const outerRing = new THREE.Mesh(outerRingGeo, outerRingMat);
+    // Distant mystical horizon rings (Violet & Cyan)
+    const outerRing = new THREE.Mesh(
+      new THREE.RingGeometry(33, 33.28, 96),
+      new THREE.MeshBasicMaterial({ color: 0x8b5cf6, transparent: true, opacity: 0.32, side: THREE.DoubleSide })
+    );
     outerRing.rotation.x = -Math.PI / 2;
     outerRing.position.y = -0.35;
     this.scene.add(outerRing);
 
-    const grid = new THREE.GridHelper(110, 44, 0x1e40af, 0x0f2544);
+    const outerRing2 = new THREE.Mesh(
+      new THREE.RingGeometry(37.5, 37.65, 96),
+      new THREE.MeshBasicMaterial({ color: 0x35d9f2, transparent: true, opacity: 0.18, side: THREE.DoubleSide })
+    );
+    outerRing2.rotation.x = -Math.PI / 2;
+    outerRing2.position.y = -0.6;
+    this.scene.add(outerRing2);
+
+    const grid = new THREE.GridHelper(115, 44, 0x4c1d95, 0x161233);
     grid.position.y = -2.2;
-    grid.material.opacity = 0.28;
+    grid.material.opacity = 0.25;
     grid.material.transparent = true;
     this.scene.add(grid);
 
-    // Ambient floating AI light motes
-    const count = 180;
+    // Layer 1: Floating Mystical Arcane Motes (Violet, Cyan, Pink, Gold)
+    const count = 240;
     const positions = new Float32Array(count * 3);
     const colors = new Float32Array(count * 3);
-    const cCyan = new THREE.Color(0x38bdf8);
-    const cGold = new THREE.Color(0xfbbf24);
+    const palette = [
+      new THREE.Color(0x8b5cf6),
+      new THREE.Color(0x35d9f2),
+      new THREE.Color(0xd946ef),
+      new THREE.Color(0xd6b36a),
+    ];
 
     for (let i = 0; i < count; i++) {
-      const r = 6 + Math.random() * 34;
+      const r = 5 + Math.random() * 38;
       const theta = Math.random() * Math.PI * 2;
       positions[i * 3] = Math.cos(theta) * r;
-      positions[i * 3 + 1] = 1.5 + Math.random() * 18;
+      positions[i * 3 + 1] = 1.0 + Math.random() * 20;
       positions[i * 3 + 2] = Math.sin(theta) * r;
 
-      const c = i % 4 === 0 ? cGold : cCyan;
+      const c = palette[i % palette.length];
       colors[i * 3] = c.r;
       colors[i * 3 + 1] = c.g;
       colors[i * 3 + 2] = c.b;
@@ -342,13 +404,49 @@ export class LegalWorldScene {
     pGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     pGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     const pMat = new THREE.PointsMaterial({
-      size: 0.26,
+      size: 0.24,
       vertexColors: true,
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.82,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
     });
     this.ambientParticles = new THREE.Points(pGeo, pMat);
     this.scene.add(this.ambientParticles);
+
+    // Layer 2: High Cosmic Starfield Dome
+    const sCount = 320;
+    const sPos = new Float32Array(sCount * 3);
+    for (let i = 0; i < sCount; i++) {
+      const r = 58 + Math.random() * 45;
+      const phi = Math.random() * Math.PI * 0.48;
+      const theta = Math.random() * Math.PI * 2;
+      sPos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+      sPos[i * 3 + 1] = 8 + r * Math.cos(phi) * 0.55;
+      sPos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+    }
+    const sGeo = new THREE.BufferGeometry();
+    sGeo.setAttribute('position', new THREE.BufferAttribute(sPos, 3));
+    this.starDustParticles = new THREE.Points(
+      sGeo,
+      new THREE.PointsMaterial({ color: 0xe9d5ff, size: 0.3, transparent: true, opacity: 0.7 })
+    );
+    this.scene.add(this.starDustParticles);
+  }
+
+  _createVolumetricBeam(topR, bottomR, height, colorHex, opacity = 0.14) {
+    const geo = new THREE.CylinderGeometry(topR, bottomR, height, 24, 1, true);
+    const mat = new THREE.MeshBasicMaterial({
+      color: colorHex,
+      transparent: true,
+      opacity,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    this.volumetricBeams.push({ mesh, baseOpacity: opacity });
+    return mesh;
   }
 
   _buildCampusIsland() {
@@ -381,20 +479,20 @@ export class LegalWorldScene {
     rim.position.y = 0.02;
     islandGroup.add(rim);
 
-    // Decorative circular light plaza floor
+    // Decorative dark-obsidian & deep-purple mystical plaza floor
     const innerPlaza = new THREE.Mesh(
       new THREE.CylinderGeometry(25.6, 25.8, 0.08, 48),
       new THREE.MeshStandardMaterial({
-        color: 0x102547,
-        roughness: 0.6,
-        metalness: 0.22,
+        color: 0x0d0f28,
+        roughness: 0.42,
+        metalness: 0.35,
       })
     );
     innerPlaza.position.y = 0.01;
     innerPlaza.receiveShadow = true;
     islandGroup.add(innerPlaza);
 
-    // Subtle reflective water moat ring around central citadel
+    // Subtle reflective mystical moat ring around central citadel
     const moatOuter = new THREE.Mesh(
       new THREE.RingGeometry(5.6, 7.2, 48),
       this.mats.water
@@ -405,7 +503,7 @@ export class LegalWorldScene {
 
     const moatBorder = new THREE.Mesh(
       new THREE.TorusGeometry(7.25, 0.09, 8, 64),
-      this.mats.marbleWhite
+      this.mats.violetGlow
     );
     moatBorder.rotation.x = Math.PI / 2;
     moatBorder.position.y = 0.1;
@@ -428,16 +526,16 @@ export class LegalWorldScene {
 
   _buildPathwaysAndDataFlows() {
     const connections = [
-      { from: [0, 0], to: [-15, -10], color: 0x38bdf8 },
-      { from: [0, 0], to: [15, -10], color: 0x22d3ee },
-      { from: [0, 0], to: [15, 12], color: 0x60a5fa },
-      { from: [0, 0], to: [-15, 12], color: 0xf59e0b },
-      { from: [0, 0], to: [0, -18], color: 0x34d399 },
-      // Outer loop connectors between key pipeline stages: RAG -> Agent -> Validator -> Arena
-      { from: [15, -10], to: [15, 12], color: 0x22d3ee },
-      { from: [15, 12], to: [-15, 12], color: 0xfbbf24 },
-      { from: [-15, -10], to: [0, -18], color: 0x38bdf8 },
-      { from: [15, -10], to: [0, -18], color: 0x34d399 },
+      { from: [0, 0], to: [-15, -10], color: 0x8b5cf6 },
+      { from: [0, 0], to: [15, -10], color: 0x35d9f2 },
+      { from: [0, 0], to: [15, 12], color: 0xa78bfa },
+      { from: [0, 0], to: [-15, 12], color: 0xd6b36a },
+      { from: [0, 0], to: [0, -18], color: 0xd946ef },
+      // Outer loop connectors between key pipeline stages
+      { from: [15, -10], to: [15, 12], color: 0x35d9f2 },
+      { from: [15, 12], to: [-15, 12], color: 0xd6b36a },
+      { from: [-15, -10], to: [0, -18], color: 0x8b5cf6 },
+      { from: [15, -10], to: [0, -18], color: 0xd946ef },
     ];
 
     connections.forEach((conn, idx) => {
@@ -665,15 +763,19 @@ export class LegalWorldScene {
     this.scalesBeam = beamGroup;
     group.add(scalesGroup);
 
-    // Tilted holographic AI orbital ring around the Citadel
+    // Tilted mystical Violet & Cyan orbital rings + Volumetric light shaft crowning Central Citadel
     const orbitRing = new THREE.Mesh(
-      new THREE.TorusGeometry(5.1, 0.06, 8, 72),
-      this.mats.cyanGlow
+      new THREE.TorusGeometry(5.1, 0.065, 8, 72),
+      this.mats.violetGlow
     );
     orbitRing.position.y = 5.4;
     orbitRing.rotation.x = Math.PI / 2.6;
     group.add(orbitRing);
     this.centralRing = orbitRing;
+
+    const volBeam = this._createVolumetricBeam(1.4, 4.8, 12.5, 0x8b5cf6, 0.11);
+    volBeam.position.y = 6.8;
+    group.add(volBeam);
 
     // Invisible click hitbox for smooth selection
     const hitbox = new THREE.Mesh(
@@ -691,7 +793,7 @@ export class LegalWorldScene {
       code: 'TRUNG TÂM',
       title: 'LEGAL AI CITADEL',
       pos: new THREE.Vector3(0, 11.4, 0),
-      accent: '#F59E0B',
+      accent: '#D6B36A',
     });
   }
 
@@ -703,49 +805,77 @@ export class LegalWorldScene {
     const [zx, , zz] = window.LegalWorldData.ZONES.discovery.position;
     group.position.set(zx, 0, zz);
 
-    // Circular terraced discovery plaza
+    // Circular Mystical Dark Fantasy Discovery Plaza (EXACT same coordinates & 11 pedestal layout!)
     const base = new THREE.Mesh(new THREE.CylinderGeometry(6.3, 6.7, 0.45, 32), this.mats.deepNavy);
     base.position.y = 0.22;
     base.receiveShadow = true;
     group.add(base);
 
-    const floor = new THREE.Mesh(new THREE.CylinderGeometry(5.95, 6.0, 0.1, 32), this.mats.marbleWhite);
+    const floor = new THREE.Mesh(
+      new THREE.CylinderGeometry(5.95, 6.0, 0.1, 32),
+      new THREE.MeshStandardMaterial({ color: 0x161234, roughness: 0.38, metalness: 0.35 })
+    );
     floor.position.y = 0.48;
     floor.receiveShadow = true;
     group.add(floor);
 
     const glowRing = new THREE.Mesh(
-      new THREE.TorusGeometry(5.85, 0.08, 8, 64),
-      new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+      new THREE.TorusGeometry(5.85, 0.09, 10, 64),
+      this.mats.violetGlow
     );
     glowRing.rotation.x = Math.PI / 2;
     glowRing.position.y = 0.54;
     group.add(glowRing);
 
-    // Central luminous Compass / Open Law Book Monument
-    const centerPed = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.35, 1.1, 16), this.mats.deepNavy);
+    const innerCyanRing = new THREE.Mesh(
+      new THREE.TorusGeometry(3.2, 0.05, 8, 48),
+      this.mats.cyanGlow
+    );
+    innerCyanRing.rotation.x = Math.PI / 2;
+    innerCyanRing.position.y = 0.54;
+    group.add(innerCyanRing);
+
+    // Central Glowing Energy Sphere & Golden Law Tome Monument
+    const centerPed = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.35, 1.1, 16), this.mats.deepPurple);
     centerPed.position.y = 1.05;
     centerPed.castShadow = true;
     group.add(centerPed);
 
     const compassOrb = new THREE.Mesh(
-      new THREE.IcosahedronGeometry(0.85, 1),
+      new THREE.IcosahedronGeometry(0.88, 1),
       new THREE.MeshStandardMaterial({
-        color: 0x38bdf8,
-        emissive: 0x0284c7,
-        emissiveIntensity: 0.9,
+        color: 0x35d9f2,
+        emissive: 0x8b5cf6,
+        emissiveIntensity: 1.35,
         wireframe: true,
       })
     );
     compassOrb.position.y = 2.65;
     group.add(compassOrb);
 
+    const innerEnergyCore = new THREE.Mesh(
+      new THREE.SphereGeometry(0.45, 18, 16),
+      new THREE.MeshStandardMaterial({
+        color: 0xd946ef,
+        emissive: 0x8b5cf6,
+        emissiveIntensity: 1.6,
+        roughness: 0.1,
+      })
+    );
+    innerEnergyCore.position.y = 2.65;
+    group.add(innerEnergyCore);
+    this.centralEnergyOrb = innerEnergyCore;
+
+    const plazaVolBeam = this._createVolumetricBeam(0.7, 2.2, 6.2, 0x35d9f2, 0.09);
+    plazaVolBeam.position.y = 3.4;
+    group.add(plazaVolBeam);
+
     const innerBook = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.22, 0.72), this.mats.legalGold);
     innerBook.position.y = 1.72;
     innerBook.rotation.x = 0.2;
     group.add(innerBook);
 
-    // 11 Radial 3D Domain Emblems
+    // 11 Radial Pedestals with Realistic 3D Models + Violet/Cyan Aura Rings + Focus Spotlight Beam
     const domains = window.LegalWorldData.LEGAL_DOMAINS;
     const radius = 4.35;
 
@@ -758,25 +888,52 @@ export class LegalWorldScene {
       pedGroup.position.set(ex, 0.52, ez);
 
       const col = new THREE.Color(dom.color);
-      const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.55, 0.75, 12), this.mats.deepNavy);
+      const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.56, 0.75, 14), this.mats.deepPurple);
       ped.position.y = 0.37;
       ped.castShadow = true;
       pedGroup.add(ped);
 
-      const trim = new THREE.Mesh(
-        new THREE.TorusGeometry(0.46, 0.04, 6, 20),
-        new THREE.MeshBasicMaterial({ color: col })
-      );
+      const trimMat = new THREE.MeshStandardMaterial({
+        color: col,
+        emissive: col,
+        emissiveIntensity: 1.25,
+        roughness: 0.2,
+      });
+      const trim = new THREE.Mesh(new THREE.TorusGeometry(0.47, 0.048, 8, 24), trimMat);
       trim.rotation.x = Math.PI / 2;
       trim.position.y = 0.76;
       pedGroup.add(trim);
+
+      // Subtle lower violet-cyan base halo + orbiting arcane spark
+      const baseHaloMat = new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0x8b5cf6 : 0x35d9f2, transparent: true, opacity: 0.45 });
+      const baseHalo = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.024, 6, 24), baseHaloMat);
+      baseHalo.rotation.x = Math.PI / 2;
+      baseHalo.position.y = 0.04;
+      pedGroup.add(baseHalo);
+
+      const spark = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), new THREE.MeshBasicMaterial({ color: col }));
+      spark.position.set(0.55, 0.85, 0);
+      pedGroup.add(spark);
+
+      // Focus volumetric beam (intensifies when user selects this domain!)
+      const focusBeamMat = new THREE.MeshBasicMaterial({
+        color: col,
+        transparent: true,
+        opacity: 0.0,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const focusBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.72, 3.2, 16, 1, true), focusBeamMat);
+      focusBeam.position.y = 1.65;
+      pedGroup.add(focusBeam);
 
       // Realistic multi-part 3D domain model resting cleanly on pedestal
       const iconMat = new THREE.MeshStandardMaterial({
         color: col,
         emissive: col,
-        emissiveIntensity: 0.18,
-        roughness: 0.35,
+        emissiveIntensity: 0.16,
+        roughness: 0.34,
         metalness: 0.35,
       });
 
@@ -800,7 +957,9 @@ export class LegalWorldScene {
         highlightMesh: emblem,
       });
 
-      this.domainMeshes.push({ mesh: emblem, baseY: 0.8, phase: i * 0.55 });
+      const worldPos = new THREE.Vector3(zx + ex, 1.35, zz + ez);
+      this.domainPedestals[dom.id] = { trimMat, baseHaloMat, focusBeamMat, worldPos, ang };
+      this.domainMeshes.push({ mesh: emblem, spark, baseY: 0.8, phase: i * 0.55 });
       group.add(pedGroup);
     });
 
@@ -1951,6 +2110,31 @@ export class LegalWorldScene {
   // --------------------------------------------------------------------------
   // PUBLIC API FOR CONTROLLER
   // --------------------------------------------------------------------------
+  focusDomain(domainId) {
+    this.activeDomainId = domainId;
+    Object.entries(this.domainPedestals).forEach(([id, info]) => {
+      const isSelected = id === domainId;
+      info.trimMat.emissiveIntensity = isSelected ? 2.6 : 1.15;
+      info.baseHaloMat.opacity = isSelected ? 0.95 : 0.42;
+      info.focusBeamMat.opacity = isSelected ? 0.2 : 0.0;
+    });
+
+    const ped = this.domainPedestals[domainId];
+    if (ped) {
+      const [zx, , zz] = window.LegalWorldData.ZONES.discovery.position;
+      const outX = Math.cos(ped.ang);
+      const outZ = Math.sin(ped.ang);
+      this.cameraAnim = {
+        startPos: this.camera.position.clone(),
+        endPos: new THREE.Vector3(ped.worldPos.x + outX * 6.8, 6.2, ped.worldPos.z + outZ * 6.8),
+        startTarget: this.controls.target.clone(),
+        endTarget: new THREE.Vector3(ped.worldPos.x, 1.4, ped.worldPos.z),
+        progress: 0,
+        duration: 1.05,
+      };
+    }
+  }
+
   focusZone(zoneId, customAgentAnim = null) {
     const zone = window.LegalWorldData.ZONES[zoneId];
     if (!zone) return;
@@ -2145,6 +2329,8 @@ export class LegalWorldScene {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
+    if (this.composer) this.composer.setSize(w, h);
+    if (this.bloomPass) this.bloomPass.setSize(w, h);
   }
 
   // --------------------------------------------------------------------------
@@ -2180,11 +2366,23 @@ export class LegalWorldScene {
       this.centralRing.rotation.z = t * 0.35;
     }
 
-    // 3. Legal Discovery 11 Realistic Models gentle showroom turntable
+    // 3. Legal Discovery 11 Realistic Models gentle turntable + orbiting mystical sparks
     for (let i = 0; i < this.domainMeshes.length; i++) {
       const dm = this.domainMeshes[i];
       dm.mesh.position.y = dm.baseY;
-      dm.mesh.rotation.y = t * 0.38 + dm.phase;
+      dm.mesh.rotation.y = t * 0.35 + dm.phase;
+      if (dm.spark) {
+        const sAng = t * 1.1 + dm.phase;
+        dm.spark.position.set(Math.cos(sAng) * 0.56, 0.82 + Math.sin(t * 2 + dm.phase) * 0.08, Math.sin(sAng) * 0.56);
+      }
+    }
+    if (this.centralEnergyOrb) {
+      const pScale = 1 + Math.sin(t * 2.4) * 0.1;
+      this.centralEnergyOrb.scale.setScalar(pScale);
+    }
+    for (let i = 0; i < this.volumetricBeams.length; i++) {
+      const vb = this.volumetricBeams[i];
+      vb.mesh.material.opacity = vb.baseOpacity * (0.85 + Math.sin(t * 1.6 + i) * 0.15);
     }
 
     // 4. RAG Library Qdrant Cube & Orbiting Legal Docs
@@ -2238,16 +2436,24 @@ export class LegalWorldScene {
       dp.mesh.position.lerpVectors(dp.start, dp.end, dp.t);
     }
 
-    // 9. Ambient light particles slow drift
+    // 9. Ambient mystical light motes & starfield slow drift
     if (this.ambientParticles) {
-      this.ambientParticles.rotation.y = t * 0.025;
+      this.ambientParticles.rotation.y = t * 0.022;
+      this.ambientParticles.position.y = Math.sin(t * 0.4) * 0.35;
+    }
+    if (this.starDustParticles) {
+      this.starDustParticles.rotation.y = -t * 0.008;
     }
 
     // 10. 3D AI Assistant Character Movement & Procedural Animations
     this._updateAIAssistant(dt, t);
 
-    // 11. Render & Project 2D Labels
-    this.renderer.render(this.scene, this.camera);
+    // 11. Render (Selective Bloom Composer when available) & Project 2D Labels
+    if (this.composer) {
+      this.composer.render();
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
     this._updateLabelsProjection();
   }
 
