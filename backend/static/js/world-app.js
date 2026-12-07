@@ -172,7 +172,10 @@ async function bootstrap() {
         onSelectZone: (zoneId) => selectZone(zoneId, { openDrawer: zoneId !== 'overview' }),
         onSelectDomain: (domainId) => {
           state.selectedDomainId = domainId;
-          selectZone('discovery', { openDrawer: true });
+          selectZone('discovery', { openDrawer: true, skipCamera: true });
+          if (state.scene3D && state.rendererMode === '3d') {
+            state.scene3D.focusDomain(domainId);
+          }
         },
         onOpenVideo: (videoId) => openVideoModal(videoId),
         onClickAgent: () => {
@@ -334,8 +337,8 @@ function setMode(nextMode) {
   document.querySelectorAll('[data-mode-btn]').forEach((btn) => {
     const active = btn.dataset.modeBtn === nextMode;
     btn.className = active
-      ? 'px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold bg-cyan-400/20 text-cyan-200 border border-cyan-400/45 shadow-[0_0_16px_rgba(34,211,238,0.22)] transition flex items-center gap-1.5 whitespace-nowrap'
-      : 'px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-white/10 border border-transparent transition flex items-center gap-1.5 whitespace-nowrap';
+      ? 'mystic-btn px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#8B5CF6]/25 text-[#35D9F2] border border-[#35D9F2]/55 shadow-[0_0_18px_rgba(139,92,246,0.35)] flex items-center gap-1.5 whitespace-nowrap'
+      : 'mystic-btn px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-[#8B5CF6]/15 border border-transparent flex items-center gap-1.5 whitespace-nowrap';
   });
 
   refreshIcons();
@@ -374,12 +377,12 @@ function switchRenderer(mode, silent = false) {
 // ----------------------------------------------------------------------------
 // 3D ZONE SELECTION & AI GUIDE (HUST IT Style + Google Link Return Flow)
 // ----------------------------------------------------------------------------
-function selectZone(zoneId, { openDrawer = true } = {}) {
+function selectZone(zoneId, { openDrawer = true, skipCamera = false } = {}) {
   const zone = ZONES[zoneId];
   if (!zone) return;
   state.activeZone = zoneId;
 
-  if (state.scene3D && state.rendererMode === '3d') {
+  if (state.scene3D && state.rendererMode === '3d' && !skipCamera) {
     state.scene3D.focusZone(zoneId);
   }
   setGuideMessage(
@@ -520,12 +523,12 @@ function renderZoneDock() {
       const active = state.activeZone === item.id;
       return `
         <button type="button" onclick="window.LegalWorld.selectZone('${item.id}')"
-          class="px-3 py-2 rounded-xl text-xs font-semibold transition flex items-center gap-1.5 whitespace-nowrap ${
+          class="mystic-btn px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap ${
             active
-              ? 'bg-gradient-to-r from-cyan-500/30 to-blue-600/35 text-white border border-cyan-300/60 shadow-[0_0_20px_rgba(34,211,238,0.28)]'
-              : 'text-slate-300 hover:text-white hover:bg-white/10 border border-transparent'
+              ? 'bg-gradient-to-r from-[#8B5CF6]/40 via-[#6366F1]/35 to-[#35D9F2]/30 text-[#F1F5FF] border border-[#35D9F2]/65 shadow-[0_0_22px_rgba(139,92,246,0.42)]'
+              : 'text-slate-300 hover:text-white hover:bg-[#8B5CF6]/15 border border-transparent'
           }">
-          <i data-lucide="${item.icon}" class="w-3.5 h-3.5 ${active ? 'text-cyan-300' : 'text-slate-400'}"></i>
+          <i data-lucide="${item.icon}" class="w-3.5 h-3.5 ${active ? 'text-[#35D9F2]' : 'text-[#A78BFA]'}"></i>
           <span>${item.label}</span>
         </button>
       `;
@@ -549,8 +552,8 @@ function renderGuideHUD() {
   if (!state.guideOpen) {
     host.innerHTML = `
       <button type="button" onclick="window.LegalWorld.toggleGuide(true)"
-        class="glass-panel px-3.5 py-2.5 rounded-2xl flex items-center gap-2.5 text-xs font-semibold text-cyan-100 hover:border-cyan-300/60 transition shadow-xl">
-        <span class="w-7 h-7 rounded-full bg-gradient-to-br from-cyan-400 to-blue-600 text-slate-950 flex items-center justify-center font-bold">AI</span>
+        class="mystic-btn glass-panel px-3.5 py-2.5 rounded-2xl flex items-center gap-2.5 text-xs font-semibold text-[#F1F5FF] shadow-xl">
+        <span class="w-7 h-7 rounded-full bg-gradient-to-br from-[#8B5CF6] to-[#35D9F2] text-white flex items-center justify-center font-bold shadow-[0_0_12px_rgba(139,92,246,0.5)]">AI</span>
         <span>Mở Trợ lý Hướng dẫn 3D</span>
       </button>
     `;
@@ -558,38 +561,38 @@ function renderGuideHUD() {
   }
 
   host.innerHTML = `
-    <div class="glass-panel rounded-2xl p-3.5 w-[345px] sm:w-[390px] max-w-[92vw] shadow-2xl border border-cyan-400/30">
+    <div class="glass-panel rounded-2xl p-3.5 w-[345px] sm:w-[390px] max-w-[92vw] shadow-2xl border border-[#8B5CF6]/45">
       <div class="flex items-start justify-between gap-2">
         <div class="flex items-center gap-2.5 min-w-0">
-          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-400 via-sky-500 to-blue-700 text-slate-950 flex items-center justify-center shrink-0 shadow-[0_0_15px_rgba(34,211,238,0.45)]">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-[#8B5CF6] via-[#6366F1] to-[#35D9F2] text-white flex items-center justify-center shrink-0 shadow-[0_0_18px_rgba(139,92,246,0.55)]">
             <i data-lucide="bot" class="w-5 h-5"></i>
           </div>
           <div class="min-w-0">
-            <div class="text-xs font-bold text-white truncate">${esc(state.guideTitle)}</div>
-            <span class="inline-flex items-center gap-1 text-[10px] font-semibold text-cyan-300">
-              <span class="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse"></span>
+            <div class="text-xs font-bold text-[#C4B5FD] truncate">${esc(state.guideTitle)}</div>
+            <span class="inline-flex items-center gap-1 text-[10px] font-semibold text-[#35D9F2]">
+              <span class="w-1.5 h-1.5 rounded-full bg-[#35D9F2] animate-pulse"></span>
               ${esc(animLabels[state.guideAnim] || state.guideAnim)}
             </span>
           </div>
         </div>
-        <button type="button" onclick="window.LegalWorld.toggleGuide(false)" class="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-white/10" title="Thu gọn">
+        <button type="button" onclick="window.LegalWorld.toggleGuide(false)" class="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-[#8B5CF6]/20" title="Thu gọn">
           <i data-lucide="chevron-down" class="w-4 h-4"></i>
         </button>
       </div>
 
-      <p class="mt-2.5 text-xs leading-relaxed text-slate-100">${esc(state.guideText)}</p>
+      <p class="mt-2.5 text-xs leading-relaxed text-[#F1F5FF]">${esc(state.guideText)}</p>
 
       <!-- Clickable Real Google Reference Link + Return to Original -->
       <div class="mt-2.5 flex flex-wrap items-center gap-2">
         <button type="button" onclick="window.LegalWorld.openGoogleDefinitionLink()"
-          class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-200 border border-cyan-400/35 transition">
+          class="mystic-btn inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[#35D9F2]/15 hover:bg-[#35D9F2]/25 text-[#35D9F2] border border-[#35D9F2]/40">
           <i data-lucide="external-link" class="w-3 h-3"></i>
           <span>${esc(state.guideGoogleLabel)}</span>
         </button>
         ${
           state.guideVisitedGoogle
             ? `<button type="button" onclick="window.LegalWorld.restoreOriginalDefinition()"
-                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/40 transition">
+                class="mystic-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[#D6B36A]/20 hover:bg-[#D6B36A]/30 text-[#F4DDA8] border border-[#D6B36A]/45">
                 <i data-lucide="rotate-ccw" class="w-3 h-3"></i>
                 <span>Quay lại giải thích ban đầu</span>
               </button>`
@@ -597,10 +600,10 @@ function renderGuideHUD() {
         }
       </div>
 
-      <div class="mt-2.5 pt-2.5 border-t border-white/10 flex flex-wrap gap-1.5">
-        <button type="button" onclick="window.LegalWorld.guideExplain('rag')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-white/8 hover:bg-cyan-400/20 text-cyan-200 border border-white/10 transition">Giải thích RAG</button>
-        <button type="button" onclick="window.LegalWorld.guideExplain('agent')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-white/8 hover:bg-blue-400/20 text-blue-200 border border-white/10 transition">Vai trò Agent</button>
-        <button type="button" onclick="window.LegalWorld.guideExplain('validator')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-white/8 hover:bg-amber-400/20 text-amber-200 border border-white/10 transition">Citation Validator</button>
+      <div class="mt-2.5 pt-2.5 border-t border-[#8B5CF6]/25 flex flex-wrap gap-1.5">
+        <button type="button" onclick="window.LegalWorld.guideExplain('rag')" class="mystic-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[#21123F]/80 hover:bg-[#35D9F2]/20 text-[#35D9F2] border border-[#8B5CF6]/35">Giải thích RAG</button>
+        <button type="button" onclick="window.LegalWorld.guideExplain('agent')" class="mystic-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[#21123F]/80 hover:bg-[#8B5CF6]/30 text-[#C4B5FD] border border-[#8B5CF6]/35">Vai trò Agent</button>
+        <button type="button" onclick="window.LegalWorld.guideExplain('validator')" class="mystic-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[#21123F]/80 hover:bg-[#D6B36A]/25 text-[#F4DDA8] border border-[#D6B36A]/35">Citation Validator</button>
       </div>
     </div>
   `;
@@ -739,22 +742,23 @@ function renderZoneDiscovery(body) {
   body.innerHTML = `
     <div class="space-y-4">
       <div>
-        <div class="text-[11px] font-bold uppercase tracking-wider text-cyan-300 mb-2">11 Lĩnh vực pháp luật (Mô hình 3D chân thực)</div>
+        <div class="text-[11px] font-bold uppercase tracking-wider text-[#C4B5FD] mb-2">11 Lĩnh vực pháp luật · Quảng trường Huyền bí 3D</div>
         <div class="grid grid-cols-2 gap-1.5">
           ${LEGAL_DOMAINS.map((d) => {
             const active = d.id === selected.id;
             const dDocs = getDomainMatchedDocs(d);
             return `
               <button type="button" onclick="window.LegalWorld.selectDomain('${d.id}')"
-                class="px-2.5 py-2 rounded-xl text-left border transition flex items-center gap-2 ${
+                style="border-color:${active ? d.color : 'rgba(139,92,246,0.28)'};${active ? `box-shadow:0 0 18px ${d.color}44;` : ''}"
+                class="mystic-btn px-2.5 py-2 rounded-xl text-left border flex items-center gap-2 ${
                   active
-                    ? 'bg-cyan-400/20 border-cyan-300/60 text-white shadow-[0_0_12px_rgba(34,211,238,0.2)]'
-                    : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10 hover:text-white'
+                    ? 'bg-[#21123F]/95 text-[#F1F5FF]'
+                    : 'bg-[#080B1E]/75 text-slate-300 hover:bg-[#21123F]/70 hover:text-white'
                 }">
-                <span class="w-2 h-2 rounded-full shrink-0" style="background:${d.color}"></span>
+                <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${d.color};box-shadow:0 0 10px ${d.color}"></span>
                 <div class="min-w-0">
                   <div class="text-[11px] font-semibold truncate">${esc(d.shortName)}</div>
-                  <div class="text-[9px] ${dDocs.length ? 'text-emerald-300' : 'text-amber-300/80'}">${dDocs.length ? `${dDocs.length} văn bản` : 'Chưa nạp VB'}</div>
+                  <div class="text-[9px] ${dDocs.length ? 'text-[#35D9F2]' : 'text-[#D6B36A]'}">${dDocs.length ? `${dDocs.length} văn bản` : 'Chưa nạp VB'}</div>
                 </div>
               </button>
             `;
@@ -762,34 +766,34 @@ function renderZoneDiscovery(body) {
         </div>
       </div>
 
-      <div class="rounded-2xl bg-slate-900/75 border border-white/12 p-4 space-y-3.5">
+      <div class="rounded-2xl bg-[#0C0F29]/88 border border-[#8B5CF6]/40 p-4 space-y-3.5 shadow-[inset_0_1px_0_rgba(53,217,242,0.16)]">
         <div class="flex items-start justify-between gap-2">
           <div>
-            <h3 class="text-sm font-bold text-white flex items-center gap-2">
-              <span class="w-2.5 h-2.5 rounded-full" style="background:${selected.color}"></span>
+            <h3 class="text-sm font-bold text-[#35D9F2] flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full" style="background:${selected.color};box-shadow:0 0 10px ${selected.color}"></span>
               ${esc(selected.name)}
             </h3>
-            <p class="mt-1 text-xs text-slate-300 leading-relaxed">${esc(selected.description)}</p>
+            <p class="mt-1 text-xs text-[#E2E8F8] leading-relaxed">${esc(selected.description)}</p>
           </div>
           ${
             hasRealCorpus
               ? `<span class="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/40">Có ${matchedDocs.length} văn bản thật</span>`
-              : `<span class="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-200 border border-amber-400/35">Chưa nạp VB · DEMO</span>`
+              : `<span class="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#D6B36A]/20 text-[#F4DDA8] border border-[#D6B36A]/45">Chưa nạp VB · DEMO</span>`
           }
         </div>
 
         ${
           selected.storyRef
-            ? `<div class="rounded-xl bg-indigo-950/60 border border-cyan-400/30 p-3 space-y-2">
+            ? `<div class="rounded-xl bg-[#21123F]/75 border border-[#8B5CF6]/45 p-3 space-y-2 shadow-[0_0_18px_rgba(139,92,246,0.18)]">
                 <div class="flex items-center justify-between gap-2">
-                  <span class="text-[10px] font-bold uppercase tracking-wider text-cyan-300">Hành trình của Minh · Câu chuyện 3D</span>
-                  <span class="text-[10px] text-amber-200 font-semibold">${esc(selected.storyRef.chapter.split('·')[0].trim())}</span>
+                  <span class="text-[10px] font-bold uppercase tracking-wider text-[#35D9F2]">Hành trình của Minh · Câu chuyện 3D</span>
+                  <span class="text-[10px] text-[#D6B36A] font-semibold">${esc(selected.storyRef.chapter.split('·')[0].trim())}</span>
                 </div>
-                <div class="text-xs text-slate-100 leading-relaxed">${esc(selected.storyRef.situation)}</div>
+                <div class="text-xs text-[#F1F5FF] leading-relaxed">${esc(selected.storyRef.situation)}</div>
                 <div class="flex items-center justify-between gap-2 pt-0.5">
                   <span class="text-[10px] text-slate-300">Xuất hiện: <strong class="text-white">${esc(selected.storyRef.characters)}</strong></span>
                   <button type="button" onclick="window.LegalWorld.openVideoModal('${selected.storyRef.videoId}', ${selected.storyRef.sceneIdx})"
-                    class="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-cyan-500/20 hover:bg-cyan-500/35 text-cyan-200 border border-cyan-400/40 transition shrink-0">
+                    class="mystic-btn px-2.5 py-1 rounded-lg text-[10px] font-bold bg-[#35D9F2]/20 hover:bg-[#35D9F2]/35 text-[#35D9F2] border border-[#35D9F2]/50 shrink-0">
                     Xem phân cảnh 3D ▶
                   </button>
                 </div>
@@ -798,16 +802,16 @@ function renderZoneDiscovery(body) {
         }
 
         <div>
-          <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Những vấn đề thường gặp</div>
+          <div class="text-[11px] font-bold uppercase tracking-wider text-[#C4B5FD] mb-1.5">Những vấn đề thường gặp</div>
           <ul class="space-y-1">
             ${selected.commonIssues
-              .map((iss) => `<li class="text-xs text-slate-200 flex items-start gap-2"><span class="text-cyan-400 mt-0.5">▸</span><span>${esc(iss)}</span></li>`)
+              .map((iss) => `<li class="text-xs text-[#F1F5FF] flex items-start gap-2"><span class="text-[#35D9F2] mt-0.5">▸</span><span>${esc(iss)}</span></li>`)
               .join('')}
           </ul>
         </div>
 
         <div>
-          <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Văn bản thực tế trong kho dự án</div>
+          <div class="text-[11px] font-bold uppercase tracking-wider text-[#C4B5FD] mb-1.5">Văn bản thực tế trong kho dự án</div>
           ${
             matchedDocs.length
               ? `<div class="space-y-1.5">
@@ -816,26 +820,26 @@ function renderZoneDiscovery(body) {
                     .map(
                       (doc) => `
                         <button type="button" onclick="window.LegalWorld.viewDocChunks('${esc(doc.document_id)}', '${esc(doc.title)}')"
-                          class="w-full text-left px-3 py-2 rounded-xl bg-white/5 hover:bg-cyan-400/15 border border-white/10 transition flex items-center justify-between gap-2">
+                          class="mystic-btn w-full text-left px-3 py-2 rounded-xl bg-[#21123F]/55 hover:bg-[#21123F]/90 border border-[#8B5CF6]/30 flex items-center justify-between gap-2">
                           <div class="min-w-0">
-                            <div class="text-xs font-semibold text-white truncate">${esc(doc.title)}</div>
-                            <div class="text-[10px] text-slate-400">${esc(doc.document_type || 'Văn bản')} · ${doc.chunk_count || 0} chunks</div>
+                            <div class="text-xs font-semibold text-[#F1F5FF] truncate">${esc(doc.title)}</div>
+                            <div class="text-[10px] text-slate-300">${esc(doc.document_type || 'Văn bản')} · ${doc.chunk_count || 0} chunks</div>
                           </div>
-                          <span class="text-[10px] font-semibold text-cyan-300 shrink-0">Xem gốc →</span>
+                          <span class="text-[10px] font-semibold text-[#35D9F2] shrink-0">Xem gốc →</span>
                         </button>
                       `
                     )
                     .join('')}
                 </div>`
-              : `<div class="rounded-xl bg-amber-500/10 border border-amber-400/25 p-3 text-xs text-amber-100 leading-relaxed">
-                  Hiện kho dữ liệu dự án chưa nạp văn bản thuộc lĩnh vực <strong>${esc(selected.name)}</strong>. Bổ sung văn bản tại <a href="${portalHref('admin')}" class="underline text-cyan-300 font-semibold">Admin Portal</a>.
+              : `<div class="rounded-xl bg-[#D6B36A]/12 border border-[#D6B36A]/35 p-3 text-xs text-[#F4DDA8] leading-relaxed">
+                  Hiện kho dữ liệu dự án chưa nạp văn bản thuộc lĩnh vực <strong>${esc(selected.name)}</strong>. Bổ sung văn bản tại <a href="${portalHref('admin')}" class="underline text-[#35D9F2] font-semibold">Admin Portal</a>.
                 </div>`
           }
         </div>
 
         <button type="button"
           onclick="window.LegalWorld.startLookupWithQuestion('', '${esc(selected.name)}')"
-          class="w-full py-2.5 px-4 rounded-xl text-xs font-bold bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white shadow-lg shadow-cyan-500/25 transition flex items-center justify-center gap-2">
+          class="mystic-btn-primary w-full py-2.5 px-4 rounded-xl text-xs font-bold flex items-center justify-center gap-2">
           <i data-lucide="sparkles" class="w-4 h-4"></i>
           <span>Bắt đầu tra cứu lĩnh vực ${esc(selected.shortName)}</span>
         </button>
@@ -1971,38 +1975,38 @@ function renderAppMode() {
 
   host.innerHTML = `
     <div class="h-full flex overflow-hidden">
-      <!-- ChatGPT-style Left Galaxy Sidebar -->
-      <aside class="${state.appSidebarOpen ? 'w-72 sm:w-80' : 'w-0 overflow-hidden'} shrink-0 border-r border-cyan-400/20 bg-[#040c21]/85 backdrop-blur-xl transition-all duration-200 flex flex-col">
-        <div class="p-3.5 space-y-2 border-b border-white/10">
+      <!-- ChatGPT-style Left Mystical Dark Fantasy Sidebar -->
+      <aside class="${state.appSidebarOpen ? 'w-72 sm:w-80' : 'w-0 overflow-hidden'} shrink-0 border-r border-[#8B5CF6]/30 bg-[#080B1E]/88 backdrop-blur-xl transition-all duration-200 flex flex-col">
+        <div class="p-3.5 space-y-2 border-b border-[#8B5CF6]/20">
           <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-2">
               <img src="${isStaticSite() ? './assets/scales-gold.png' : '/static/assets/scales-gold.png'}" alt="Logo" class="w-6 h-6 object-contain" />
-              <span class="text-xs font-extrabold tracking-wide text-white">LEGAL AI ASSISTANT</span>
+              <span class="text-xs font-extrabold tracking-wide text-[#F1F5FF]">LEGAL AI ASSISTANT</span>
             </div>
-            <button type="button" onclick="window.LegalWorld.toggleAppSidebar()" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10" title="Thu gọn thanh bên">
+            <button type="button" onclick="window.LegalWorld.toggleAppSidebar()" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-[#8B5CF6]/20" title="Thu gọn thanh bên">
               <i data-lucide="panel-left-close" class="w-4 h-4"></i>
             </button>
           </div>
           <button type="button" onclick="window.LegalWorld.newAppChat()"
-            class="w-full py-2 px-3 rounded-xl text-xs font-semibold bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-100 border border-cyan-400/40 transition flex items-center gap-2">
-            <i data-lucide="square-pen" class="w-4 h-4 text-cyan-300"></i>
+            class="mystic-btn w-full py-2 px-3 rounded-xl text-xs font-semibold bg-[#8B5CF6]/20 hover:bg-[#8B5CF6]/30 text-[#F1F5FF] border border-[#35D9F2]/40 flex items-center gap-2">
+            <i data-lucide="square-pen" class="w-4 h-4 text-[#35D9F2]"></i>
             <span>Trò chuyện mới</span>
           </button>
           <div class="relative">
-            <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+            <i data-lucide="search" class="w-3.5 h-3.5 text-[#A78BFA] absolute left-3 top-1/2 -translate-y-1/2"></i>
             <input type="text" value="${esc(state.appHistorySearch)}"
               oninput="window.LegalWorld.setAppHistorySearch(this.value)"
               placeholder="Tìm kiếm lịch sử..."
-              class="w-full pl-8 pr-3 py-1.5 rounded-xl text-xs bg-slate-900/80 border border-white/12 text-white placeholder-slate-400 focus:outline-none focus:border-cyan-400" />
+              class="w-full pl-8 pr-3 py-1.5 rounded-xl text-xs bg-[#140E30]/90 border border-[#8B5CF6]/30 text-[#F1F5FF] placeholder-slate-400 focus:outline-none focus:border-[#35D9F2]" />
           </div>
         </div>
 
-        <!-- Functional Legal Scope & Effective Date Controls (Hình 10 — Full Live Utility!) -->
-        <div class="p-3.5 space-y-2.5 border-b border-white/10 bg-indigo-950/25">
+        <!-- Functional Legal Scope & Effective Date Controls (Full Live Utility!) -->
+        <div class="p-3.5 space-y-2.5 border-b border-[#8B5CF6]/20 bg-[#21123F]/40">
           <div>
-            <label class="block text-[10px] font-bold uppercase tracking-wider text-cyan-300 mb-1">Chọn lĩnh vực pháp luật</label>
+            <label class="block text-[10px] font-bold uppercase tracking-wider text-[#C4B5FD] mb-1">Chọn lĩnh vực pháp luật</label>
             <select id="appDomainSelect" onchange="window.LegalWorld.setAppDomain(this.value)"
-              class="w-full px-3 py-2 rounded-xl text-xs bg-slate-950/90 border border-cyan-400/30 text-white focus:outline-none focus:border-cyan-300">
+              class="w-full px-3 py-2 rounded-xl text-xs bg-[#080B1E]/92 border border-[#8B5CF6]/40 text-[#F1F5FF] focus:outline-none focus:border-[#35D9F2]">
               <option value="">Tất cả lĩnh vực (${state.docsList.length} văn bản)</option>
               ${LEGAL_DOMAINS.map((d) => {
                 const cnt = getDomainMatchedDocs(d).length;
@@ -2010,20 +2014,20 @@ function renderAppMode() {
               }).join('')}
             </select>
             <div class="mt-1 flex items-center justify-between text-[10px] text-slate-300">
-              <span>Phạm vi truy xuất: <strong class="text-cyan-300">${domStats.docs} VB</strong></span>
+              <span>Phạm vi truy xuất: <strong class="text-[#35D9F2]">${domStats.docs} VB</strong></span>
               <span>${Number(domStats.chunks).toLocaleString('vi-VN')} chunks</span>
             </div>
           </div>
 
           <div>
-            <label class="block text-[10px] font-bold uppercase tracking-wider text-cyan-300 mb-1">Thời điểm hiệu lực pháp lý</label>
+            <label class="block text-[10px] font-bold uppercase tracking-wider text-[#C4B5FD] mb-1">Thời điểm hiệu lực pháp lý</label>
             <div class="flex gap-1.5">
               <input id="appAsOfDateInput" type="date" value="${esc(state.appAsOfDate)}"
                 onchange="window.LegalWorld.setAppAsOfDate(this.value)"
-                class="flex-1 px-2.5 py-1.5 rounded-xl text-xs bg-slate-950/90 border border-cyan-400/30 text-white focus:outline-none focus:border-cyan-300" />
+                class="flex-1 px-2.5 py-1.5 rounded-xl text-xs bg-[#080B1E]/92 border border-[#8B5CF6]/40 text-[#F1F5FF] focus:outline-none focus:border-[#35D9F2]" />
               ${
                 state.appAsOfDate
-                  ? `<button type="button" onclick="window.LegalWorld.setAppAsOfDate('')" class="px-2 rounded-xl text-[10px] bg-white/10 hover:bg-white/20 text-slate-200" title="Xóa ngày lọc">✕</button>`
+                  ? `<button type="button" onclick="window.LegalWorld.setAppAsOfDate('')" class="px-2 rounded-xl text-[10px] bg-[#8B5CF6]/25 hover:bg-[#8B5CF6]/40 text-white" title="Xóa ngày lọc">✕</button>`
                   : ''
               }
             </div>
@@ -2038,8 +2042,8 @@ function renderAppMode() {
 
           ${
             isDemo
-              ? `<label class="flex items-center gap-2 text-[11px] text-amber-200 bg-amber-500/10 border border-amber-400/25 rounded-xl px-2.5 py-1.5 cursor-pointer">
-                  <input type="checkbox" ${state.appSimulateSelfCorrection ? 'checked' : ''} onchange="window.LegalWorld.toggleAppSelfCorr(this.checked)" class="accent-amber-400" />
+              ? `<label class="flex items-center gap-2 text-[11px] text-[#F4DDA8] bg-[#D6B36A]/14 border border-[#D6B36A]/35 rounded-xl px-2.5 py-1.5 cursor-pointer">
+                  <input type="checkbox" ${state.appSimulateSelfCorrection ? 'checked' : ''} onchange="window.LegalWorld.toggleAppSelfCorr(this.checked)" class="accent-[#D6B36A]" />
                   <span>Mô phỏng Self-Correction</span>
                 </label>`
               : ''
@@ -2516,6 +2520,9 @@ window.LegalWorld = {
   selectDomain: (domainId) => {
     state.selectedDomainId = domainId;
     openZoneDrawer('discovery');
+    if (state.scene3D && state.rendererMode === '3d') {
+      state.scene3D.focusDomain(domainId);
+    }
   },
   closeZoneDrawer,
   toggleGuide: (open) => {

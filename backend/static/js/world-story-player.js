@@ -50,8 +50,8 @@ export class StoryVideo3DPlayer {
     const h = this.container.clientHeight || 450;
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x050e24);
-    this.scene.fog = new THREE.FogExp2(0x050e24, 0.022);
+    this.scene.background = new THREE.Color(0x080b1e);
+    this.scene.fog = new THREE.FogExp2(0x080b1e, 0.024);
 
     this.camera = new THREE.PerspectiveCamera(42, w / h, 0.2, 120);
     const sc0 = this.videoData.scenes?.[initialSceneIdx] || this.videoData.scenes?.[0];
@@ -87,17 +87,21 @@ export class StoryVideo3DPlayer {
   }
 
   _setupLights() {
-    this.scene.add(new THREE.HemisphereLight(0xdbeafe, 0x09162e, 1.15));
-    const key = new THREE.DirectionalLight(0xfff7e6, 1.65);
+    this.scene.add(new THREE.HemisphereLight(0xd8b4fe, 0x080b1e, 1.15));
+    const key = new THREE.DirectionalLight(0xfff5e4, 1.6);
     key.position.set(10, 16, 10);
     key.castShadow = true;
     this.scene.add(key);
 
-    const rim = new THREE.DirectionalLight(0x22d3ee, 0.85);
+    const rim = new THREE.DirectionalLight(0x35d9f2, 0.95);
     rim.position.set(-12, 8, -8);
     this.scene.add(rim);
 
-    this.accentLight = new THREE.PointLight(0x38bdf8, 2.1, 24);
+    const violetFill = new THREE.PointLight(0x8b5cf6, 1.8, 26);
+    violetFill.position.set(-6, 5.5, 5);
+    this.scene.add(violetFill);
+
+    this.accentLight = new THREE.PointLight(0x35d9f2, 2.0, 24);
     this.accentLight.position.set(0, 5.2, 2.5);
     this.scene.add(this.accentLight);
   }
@@ -105,7 +109,7 @@ export class StoryVideo3DPlayer {
   _buildStaticStage() {
     const stage = new THREE.Mesh(
       new THREE.CylinderGeometry(6.8, 7.3, 0.5, 40),
-      new THREE.MeshStandardMaterial({ color: 0x0f2544, roughness: 0.45, metalness: 0.3 })
+      new THREE.MeshStandardMaterial({ color: 0x21123f, roughness: 0.42, metalness: 0.35 })
     );
     stage.position.y = -0.25;
     stage.receiveShadow = true;
@@ -113,7 +117,7 @@ export class StoryVideo3DPlayer {
 
     const innerDisk = new THREE.Mesh(
       new THREE.CylinderGeometry(6.1, 6.2, 0.08, 40),
-      new THREE.MeshStandardMaterial({ color: 0x132c54, roughness: 0.55, metalness: 0.2 })
+      new THREE.MeshStandardMaterial({ color: 0x140d30, roughness: 0.48, metalness: 0.25 })
     );
     innerDisk.position.y = 0.02;
     innerDisk.receiveShadow = true;
@@ -121,13 +125,21 @@ export class StoryVideo3DPlayer {
 
     const rim = new THREE.Mesh(
       new THREE.TorusGeometry(6.82, 0.09, 10, 64),
-      new THREE.MeshBasicMaterial({ color: 0x22d3ee })
+      new THREE.MeshBasicMaterial({ color: 0x8b5cf6 })
     );
     rim.rotation.x = Math.PI / 2;
     rim.position.y = 0.03;
     this.scene.add(rim);
 
-    const pCount = 150;
+    const innerRim = new THREE.Mesh(
+      new THREE.TorusGeometry(6.12, 0.045, 8, 64),
+      new THREE.MeshBasicMaterial({ color: 0x35d9f2 })
+    );
+    innerRim.rotation.x = Math.PI / 2;
+    innerRim.position.y = 0.07;
+    this.scene.add(innerRim);
+
+    const pCount = 180;
     const pos = new Float32Array(pCount * 3);
     for (let i = 0; i < pCount; i++) {
       pos[i * 3] = (Math.random() - 0.5) * 34;
@@ -138,7 +150,7 @@ export class StoryVideo3DPlayer {
     pGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     this.particles = new THREE.Points(
       pGeo,
-      new THREE.PointsMaterial({ color: 0x7dd3fc, size: 0.16, transparent: true, opacity: 0.78 })
+      new THREE.PointsMaterial({ color: 0xc4b5fd, size: 0.16, transparent: true, opacity: 0.82 })
     );
     this.scene.add(this.particles);
   }
