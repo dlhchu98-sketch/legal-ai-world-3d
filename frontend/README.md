@@ -35,4 +35,5 @@ frontend/
 |---|---|---|---|
 | **UI_01** | Bất biến (Baseline) | Khởi tạo giao diện gốc đầy đủ (Next.js `src/` + LEGAL AI WORLD 3D `world-3d/` + kết nối FastAPI) | `feat(ui): create UI_01` |
 | **UI_02** | Đã lưu trữ | Galaxy Splash (Cân tách nền) + Trang Intro, 11 mô hình 3D chân thực, định nghĩa + link Google, 5 Video 3D, Chatbot Galaxy kiểu ChatGPT, Admin đo độ chính xác & Swagger Explorer | `feat(ui): create UI_02` |
-| **UI_03** | Đang sử dụng | Đổi sang Hân (Sinh viên Thăng Long), xóa nhãn Nhân vật Khối 3D, xây dựng trọn bộ kịch bản 3D xuyên suốt "Một Hành Trình – 11 Câu Chuyện Pháp Luật" (5 Chương · 12 phân cảnh · dàn nhân vật đồng nhất ngoại hình/trang phục/giọng nói) liên kết 11 bục 3D | `feat(ui): create UI_03` |
+| **UI_03** | Đã lưu trữ | Đổi sang Hân (Sinh viên Thăng Long), xóa nhãn Nhân vật Khối 3D, xây dựng trọn bộ kịch bản 3D xuyên suốt "Một Hành Trình – 11 Câu Chuyện Pháp Luật" liên kết 11 bục 3D | `feat(ui): create UI_03` |
+| **UI_04** | Đang sử dụng | Đọc trọn vẹn 100% nguyên văn cả 11 câu chuyện + Lời kết (khóa chuyển cảnh chờ đọc hết sạch từng câu), xóa hoàn toàn nhãn Hân (Sinh viên Thăng Long) → Người dẫn chuyện | `feat(ui): create UI_04` |

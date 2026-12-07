@@ -79,7 +79,8 @@ const state = {
   storyPlayer: null,
   videoPlaying: false,
   videoShowSubs: true,
-  videoVoiceEnabled: false,
+  videoVoiceEnabled: true,
+  videoSpeechToken: 0,
   videoSceneIdx: 0,
   videoProgress: 0,
 
@@ -1300,7 +1301,7 @@ function renderZoneArena(body) {
           <span class="text-[10px] text-cyan-300 font-semibold">5 Chương</span>
         </div>
         <div class="text-[11px] text-slate-300 leading-snug">
-          Dẫn chuyện: <strong class="text-cyan-200">Hân (Sinh viên Thăng Long)</strong> · Bộ khung nhân vật xuyên suốt: Minh, Linh, Bà Hoa, Tuấn, Chị Hương (Luật sư), Ông Thành.
+          Bộ khung nhân vật xuyên suốt 11 lĩnh vực: <strong class="text-cyan-200">Minh, Linh, Bà Hoa, Tuấn, Chị Hương (Luật sư), Ông Thành</strong>.
         </div>
         <div class="space-y-2">
           ${VIDEOS.map(
@@ -1530,6 +1531,7 @@ function openVideoModal(videoId, initialSceneIdx = 0) {
 
   // Mount live Three.js Persistent-Cast 3D Story Engine
   const stageEl = document.getElementById('story3DCanvasMount');
+  const canSpeak = state.videoVoiceEnabled && typeof window.speechSynthesis !== 'undefined';
   if (stageEl && LegalWorldScene.isWebGLSupported()) {
     state.storyPlayer = new StoryVideo3DPlayer(stageEl, vid, {
       onProgress: (pct) => {
@@ -1540,10 +1542,10 @@ function openVideoModal(videoId, initialSceneIdx = 0) {
       onSceneChange: (idx) => {
         state.videoSceneIdx = idx;
         updateVideoSceneOverlay(vid);
-        if (state.videoVoiceEnabled) speakScene(vid.scenes[idx]);
+        if (state.videoVoiceEnabled) speakSceneComplete(vid.scenes[idx]);
       },
       onEnded: () => {
-        // Seamlessly continue to the next chapter so all 11 legal stories flow as ONE journey!
+        // Seamlessly continue to the next chapter so all 11 legal stories flow as ONE complete journey!
         const curIdx = VIDEOS.findIndex((v) => v.id === vid.id);
         if (curIdx >= 0 && curIdx < VIDEOS.length - 1) {
           openVideoModal(VIDEOS[curIdx + 1].id, 0);
@@ -1554,12 +1556,14 @@ function openVideoModal(videoId, initialSceneIdx = 0) {
       },
     });
     state.storyPlayer.init(safeIdx);
+    state.storyPlayer.setWaitForSpeech(canSpeak);
     state.storyPlayer.play();
-    if (state.videoVoiceEnabled) speakScene(vid.scenes[safeIdx]);
+    if (canSpeak) speakSceneComplete(vid.scenes[safeIdx]);
   }
 }
 
 function destroyStoryPlayer() {
+  state.videoSpeechToken += 1;
   if (window.speechSynthesis) {
     try { window.speechSynthesis.cancel(); } catch {}
   }
@@ -1575,17 +1579,75 @@ function closeVideoModal() {
   document.getElementById('videoModal')?.classList.add('hidden');
 }
 
-function speakScene(sceneObj) {
-  if (!window.speechSynthesis || !sceneObj?.caption) return;
+// Speaks EVERY SINGLE SENTENCE sequentially without Chrome truncation,
+// and advances to the next scene ONLY after the last sentence finishes!
+function speakSceneComplete(sceneObj) {
+  state.videoSpeechToken += 1;
+  const myToken = state.videoSpeechToken;
+  if (!window.speechSynthesis || !sceneObj?.caption) {
+    state.storyPlayer?.setWaitForSpeech(false);
+    return;
+  }
+
   try {
     window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(sceneObj.caption);
-    const spec = STORY_CAST?.[sceneObj.speakerId]?.voice;
+  } catch {}
+
+  const rawText = String(sceneObj.caption).trim();
+  const sentences = (rawText.match(/[^.!?…]+[.!?…]*/g) || [rawText])
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  if (!sentences.length) {
+    state.storyPlayer?.setWaitForSpeech(false);
+    return;
+  }
+
+  state.storyPlayer?.setWaitForSpeech(true);
+  const spec = STORY_CAST?.[sceneObj.speakerId]?.voice;
+  let idx = 0;
+
+  const speakNext = () => {
+    if (myToken !== state.videoSpeechToken || !state.videoPlaying || !state.videoVoiceEnabled) return;
+    if (idx >= sentences.length) {
+      // Every single sentence has been read completely -> advance to next scene cleanly!
+      setTimeout(() => {
+        if (myToken === state.videoSpeechToken && state.videoPlaying) {
+          state.storyPlayer?.notifySpeechFinished();
+        }
+      }, 450);
+      return;
+    }
+
+    const u = new SpeechSynthesisUtterance(sentences[idx]);
     u.lang = 'vi-VN';
     u.pitch = spec?.pitch ?? 1.0;
     u.rate = spec?.rate ?? 1.0;
-    window.speechSynthesis.speak(u);
-  } catch {}
+
+    // Pick Vietnamese voice if available in browser
+    const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
+    const viVoice = voices.find((v) => String(v.lang || '').toLowerCase().startsWith('vi'));
+    if (viVoice) u.voice = viVoice;
+
+    u.onend = () => {
+      if (myToken !== state.videoSpeechToken) return;
+      idx += 1;
+      speakNext();
+    };
+    u.onerror = () => {
+      if (myToken !== state.videoSpeechToken) return;
+      // Fallback gracefully to full word-count timer so playback never freezes
+      state.storyPlayer?.setWaitForSpeech(false);
+    };
+
+    try {
+      window.speechSynthesis.speak(u);
+    } catch {
+      state.storyPlayer?.setWaitForSpeech(false);
+    }
+  };
+
+  speakNext();
 }
 
 function renderVideoModalShell(vid) {
@@ -1618,8 +1680,8 @@ function renderVideoModalShell(vid) {
         </div>
       </div>
 
-      <!-- Synchronized Vietnamese Story Subtitle Overlay -->
-      <div id="storySubtitleBox" class="${state.videoShowSubs ? '' : 'hidden'} absolute bottom-14 left-1/2 -translate-x-1/2 w-[92%] max-w-3xl px-4 py-2.5 rounded-2xl bg-slate-950/85 border border-cyan-400/35 text-xs sm:text-sm text-white font-medium shadow-2xl backdrop-blur-md text-center leading-relaxed">
+      <!-- Synchronized Full Unabridged Vietnamese Story Subtitle Overlay -->
+      <div id="storySubtitleBox" class="${state.videoShowSubs ? '' : 'hidden'} absolute bottom-14 left-1/2 -translate-x-1/2 w-[94%] max-w-4xl max-h-36 overflow-y-auto px-4 py-2.5 rounded-2xl bg-slate-950/88 border border-cyan-400/35 text-xs sm:text-sm text-white font-medium shadow-2xl backdrop-blur-md text-center leading-relaxed">
         <span class="text-cyan-300 font-bold mr-1.5">[${esc(sc.speaker)}]:</span>
         <span id="storySubtitleText">${esc(sc.caption)}</span>
       </div>
@@ -1725,8 +1787,16 @@ function toggleVideoPlay() {
     if (state.videoPlaying) {
       if (state.videoProgress >= 99) state.storyPlayer.seek(0);
       state.storyPlayer.play();
+      if (state.videoVoiceEnabled) {
+        const vid = VIDEOS.find((v) => v.id === state.activeVideoId) || VIDEOS[0];
+        speakSceneComplete(vid.scenes[state.videoSceneIdx]);
+      }
     } else {
       state.storyPlayer.pause();
+      state.videoSpeechToken += 1;
+      if (window.speechSynthesis) {
+        try { window.speechSynthesis.cancel(); } catch {}
+      }
     }
   }
   updateVideoPlayButton();
@@ -1742,7 +1812,7 @@ function jumpToVideoScene(idx) {
   state.storyPlayer?.jumpToScene(idx);
   const vid = VIDEOS.find((v) => v.id === state.activeVideoId) || VIDEOS[0];
   updateVideoSceneOverlay(vid);
-  if (state.videoVoiceEnabled) speakScene(vid.scenes[idx]);
+  if (state.videoVoiceEnabled && state.videoPlaying) speakSceneComplete(vid.scenes[idx]);
 }
 
 function toggleVideoSubtitles() {
@@ -1766,10 +1836,15 @@ function toggleVideoVoice() {
     btn.textContent = state.videoVoiceEnabled ? '🔊 Giọng đọc VI' : '🔇 Thuyết minh';
   }
   if (state.videoVoiceEnabled) {
+    state.storyPlayer?.setWaitForSpeech(true);
     const vid = VIDEOS.find((v) => v.id === state.activeVideoId) || VIDEOS[0];
-    speakScene(vid.scenes[state.videoSceneIdx]);
-  } else if (window.speechSynthesis) {
-    window.speechSynthesis.cancel();
+    if (state.videoPlaying) speakSceneComplete(vid.scenes[state.videoSceneIdx]);
+  } else {
+    state.videoSpeechToken += 1;
+    state.storyPlayer?.setWaitForSpeech(false);
+    if (window.speechSynthesis) {
+      try { window.speechSynthesis.cancel(); } catch {}
+    }
   }
 }
 

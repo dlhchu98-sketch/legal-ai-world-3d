@@ -24,10 +24,15 @@ export class StoryVideo3DPlayer {
     this.playing = false;
     this.progress = 0; // 0..100
     this.activeSceneIdx = 0;
+    this.waitForSpeech = true;
+    this.sceneElapsed = 0;
 
-    // Scene duration scales smoothly with scene count (~8.5s per scene)
-    const count = Math.max(1, (videoData.scenes || []).length);
-    this.durationSec = count * 8.5;
+    // Dynamic per-scene reading duration based on actual Vietnamese word count (never cuts off!)
+    this.sceneDurations = (videoData.scenes || []).map((sc) => {
+      const words = String(sc.caption || '').trim().split(/\s+/).filter(Boolean).length;
+      return Math.max(14, Math.ceil(words / 2.4));
+    });
+    if (!this.sceneDurations.length) this.sceneDurations = [16];
 
     this.dynamicGroup = null;
     this.activeActors = [];
@@ -150,7 +155,7 @@ export class StoryVideo3DPlayer {
     const hairMat = new THREE.MeshStandardMaterial({ color: spec.hair, roughness: 0.65 });
     const accentMat = new THREE.MeshStandardMaterial({ color: spec.accent, roughness: 0.3, metalness: 0.45 });
 
-    const isFemale = ['linh', 'ba_hoa', 'chi_huong', 'han'].includes(charId);
+    const isFemale = ['linh', 'ba_hoa', 'chi_huong'].includes(charId);
     const heightScale = charId === 'linh' ? 0.94 : charId === 'ba_hoa' ? 0.96 : 1.0;
     g.scale.setScalar(heightScale);
 
@@ -474,6 +479,29 @@ export class StoryVideo3DPlayer {
     this.dynamicGroup.add(propGroup);
   }
 
+  setWaitForSpeech(enabled) {
+    this.waitForSpeech = Boolean(enabled);
+  }
+
+  // Called by speech synthesizer ONLY after the VERY LAST sentence of the scene finishes speaking!
+  notifySpeechFinished() {
+    if (!this.playing || this.disposed) return;
+    const scenes = this.videoData.scenes || [];
+    if (this.activeSceneIdx < scenes.length - 1) {
+      this.activeSceneIdx += 1;
+      this.sceneElapsed = 0;
+      this.progress = (this.activeSceneIdx / scenes.length) * 100;
+      this._mountStoryScene(this.activeSceneIdx);
+      if (this.callbacks.onProgress) this.callbacks.onProgress(this.progress);
+      if (this.callbacks.onSceneChange) this.callbacks.onSceneChange(this.activeSceneIdx);
+    } else {
+      this.progress = 100;
+      this.playing = false;
+      if (this.callbacks.onProgress) this.callbacks.onProgress(100);
+      if (this.callbacks.onEnded) this.callbacks.onEnded();
+    }
+  }
+
   play() {
     this.playing = true;
     this.clock.getDelta();
@@ -485,17 +513,18 @@ export class StoryVideo3DPlayer {
 
   seek(pct) {
     this.progress = Math.max(0, Math.min(100, Number(pct) || 0));
+    this.sceneElapsed = 0;
     this._syncSceneIndex();
   }
 
   jumpToScene(idx) {
     const count = Math.max(1, (this.videoData.scenes || []).length);
-    this.progress = Math.min(99.5, (idx / count) * 100 + 0.5);
-    if (idx !== this.activeSceneIdx) {
-      this.activeSceneIdx = idx;
-      this._mountStoryScene(idx);
-      if (this.callbacks.onSceneChange) this.callbacks.onSceneChange(idx);
-    }
+    this.progress = Math.min(99.5, (idx / count) * 100 + 0.2);
+    this.sceneElapsed = 0;
+    this.activeSceneIdx = idx;
+    this._mountStoryScene(idx);
+    if (this.callbacks.onProgress) this.callbacks.onProgress(this.progress);
+    if (this.callbacks.onSceneChange) this.callbacks.onSceneChange(idx);
   }
 
   _syncSceneIndex() {
@@ -504,6 +533,7 @@ export class StoryVideo3DPlayer {
     const idx = Math.min(scenes.length - 1, Math.floor((this.progress / 100) * scenes.length));
     if (idx !== this.activeSceneIdx) {
       this.activeSceneIdx = idx;
+      this.sceneElapsed = 0;
       this._mountStoryScene(idx);
       if (this.callbacks.onSceneChange) this.callbacks.onSceneChange(idx);
     }
@@ -526,14 +556,29 @@ export class StoryVideo3DPlayer {
     const t = this.clock.elapsedTime;
 
     if (this.playing) {
-      this.progress += (dt / this.durationSec) * 100;
-      if (this.progress >= 100) {
-        this.progress = 100;
-        this.playing = false;
-        if (this.callbacks.onEnded) this.callbacks.onEnded();
+      const scenes = this.videoData.scenes || [];
+      const count = Math.max(1, scenes.length);
+      const curDur = this.sceneDurations[this.activeSceneIdx] || 18;
+      this.sceneElapsed += dt;
+
+      if (this.waitForSpeech) {
+        // Visually advance progress smoothly within the current scene slice,
+        // holding at 98% of the slice until speechSynthesis finishes EVERY sentence!
+        const sliceStart = (this.activeSceneIdx / count) * 100;
+        const sliceSize = 100 / count;
+        const localFrac = Math.min(0.98, this.sceneElapsed / curDur);
+        this.progress = sliceStart + sliceSize * localFrac;
+        if (this.callbacks.onProgress) this.callbacks.onProgress(this.progress);
+      } else {
+        const sliceStart = (this.activeSceneIdx / count) * 100;
+        const sliceSize = 100 / count;
+        const localFrac = Math.min(1, this.sceneElapsed / curDur);
+        this.progress = sliceStart + sliceSize * localFrac;
+        if (this.callbacks.onProgress) this.callbacks.onProgress(this.progress);
+        if (this.sceneElapsed >= curDur) {
+          this.notifySpeechFinished();
+        }
       }
-      this._syncSceneIndex();
-      if (this.callbacks.onProgress) this.callbacks.onProgress(this.progress);
     }
 
     // Smooth cinematic camera glide
