@@ -10,7 +10,7 @@
 import { LegalWorldScene } from './world-scene.js';
 import { StoryVideo3DPlayer } from './world-story-player.js';
 
-const { ZONES, LEGAL_DOMAINS, VIDEOS, AGENT_FEATURED_SCENARIO, DEMO_SCENARIOS, PRESENTATION_CHAPTERS, AI_GUIDE_TOPICS } =
+const { ZONES, STORY_CAST, LEGAL_DOMAINS, VIDEOS, AGENT_FEATURED_SCENARIO, PRESENTATION_CHAPTERS, AI_GUIDE_TOPICS } =
   window.LegalWorldData;
 
 const esc = (v) => (window.LegalApp && window.LegalApp.esc ? window.LegalApp.esc(v) : String(v ?? ''));
@@ -774,6 +774,25 @@ function renderZoneDiscovery(body) {
           }
         </div>
 
+        ${
+          selected.storyRef
+            ? `<div class="rounded-xl bg-indigo-950/60 border border-cyan-400/30 p-3 space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-[10px] font-bold uppercase tracking-wider text-cyan-300">Hành trình của Minh · Câu chuyện 3D</span>
+                  <span class="text-[10px] text-amber-200 font-semibold">${esc(selected.storyRef.chapter.split('·')[0].trim())}</span>
+                </div>
+                <div class="text-xs text-slate-100 leading-relaxed">${esc(selected.storyRef.situation)}</div>
+                <div class="flex items-center justify-between gap-2 pt-0.5">
+                  <span class="text-[10px] text-slate-300">Xuất hiện: <strong class="text-white">${esc(selected.storyRef.characters)}</strong></span>
+                  <button type="button" onclick="window.LegalWorld.openVideoModal('${selected.storyRef.videoId}', ${selected.storyRef.sceneIdx})"
+                    class="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-cyan-500/20 hover:bg-cyan-500/35 text-cyan-200 border border-cyan-400/40 transition shrink-0">
+                    Xem phân cảnh 3D ▶
+                  </button>
+                </div>
+              </div>`
+            : ''
+        }
+
         <div>
           <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Những vấn đề thường gặp</div>
           <ul class="space-y-1">
@@ -1271,16 +1290,22 @@ function renderZoneArena(body) {
         }
       </div>
 
-      <!-- 5 3D Character Story Videos Gallery -->
+      <!-- 5 Chapters — Một Hành Trình · 11 Câu Chuyện Pháp Luật -->
       <div class="rounded-2xl bg-slate-900/75 border border-white/12 p-3.5 space-y-2.5">
-        <div class="text-xs font-bold text-white flex items-center gap-1.5">
-          <i data-lucide="film" class="w-4 h-4 text-cyan-300"></i>
-          <span>5 Video Câu chuyện 3D có Nhân vật Cụ thể</span>
+        <div class="flex items-center justify-between gap-2">
+          <div class="text-xs font-bold text-white flex items-center gap-1.5">
+            <i data-lucide="film" class="w-4 h-4 text-cyan-300"></i>
+            <span>Một Hành Trình – 11 Câu Chuyện Pháp Luật 3D</span>
+          </div>
+          <span class="text-[10px] text-cyan-300 font-semibold">5 Chương</span>
+        </div>
+        <div class="text-[11px] text-slate-300 leading-snug">
+          Dẫn chuyện: <strong class="text-cyan-200">Hân (Sinh viên Thăng Long)</strong> · Bộ khung nhân vật xuyên suốt: Minh, Linh, Bà Hoa, Tuấn, Chị Hương (Luật sư), Ông Thành.
         </div>
         <div class="space-y-2">
           ${VIDEOS.map(
             (v) => `
-              <button type="button" onclick="window.LegalWorld.openVideoModal('${v.id}')"
+              <button type="button" onclick="window.LegalWorld.openVideoModal('${v.id}', 0)"
                 class="w-full text-left p-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 hover:border-cyan-400/40 transition flex items-center gap-3">
                 <div class="w-16 h-11 rounded-lg shrink-0 flex items-center justify-center relative overflow-hidden border border-white/15"
                   style="background:linear-gradient(135deg,${v.accentFrom},${v.accentTo})">
@@ -1290,10 +1315,9 @@ function renderZoneArena(body) {
                 <div class="min-w-0 flex-1">
                   <div class="flex items-center gap-1.5">
                     <span class="text-[10px] font-bold text-cyan-300">${v.code}</span>
-                    <span class="text-[9px] px-1.5 py-0.2 rounded bg-cyan-500/20 text-cyan-200 border border-cyan-400/30 font-semibold">3D STORY</span>
+                    <span class="text-[9px] px-1.5 py-0.2 rounded bg-cyan-500/20 text-cyan-200 border border-cyan-400/30 font-semibold">${v.scenes.length} phân cảnh</span>
                   </div>
                   <div class="text-xs font-semibold text-white truncate mt-0.5">${esc(v.title)}</div>
-                  <div class="text-[10px] text-slate-400 truncate">${esc(v.characterName)}</div>
                 </div>
               </button>
             `
@@ -1487,22 +1511,24 @@ function closeSourceDocModal() {
 }
 
 // ----------------------------------------------------------------------------
-// 5-VIDEO 3D CHARACTER STORYTELLING CINEMA MODAL (Inspired by nlm + 3D Actors)
+// 5-CHAPTER 3D STORYTELLING CINEMA ("MỘT HÀNH TRÌNH – 11 CÂU CHUYỆN PHÁP LUẬT")
+// Persistent cast, consistent voices, NO "Nhân vật: Khối 3D" label!
 // ----------------------------------------------------------------------------
-function openVideoModal(videoId) {
+function openVideoModal(videoId, initialSceneIdx = 0) {
   destroyStoryPlayer();
   const vid = VIDEOS.find((v) => v.id === videoId) || VIDEOS[0];
+  const safeIdx = Math.max(0, Math.min(vid.scenes.length - 1, Number(initialSceneIdx) || 0));
   state.activeVideoId = vid.id;
   state.videoPlaying = true;
-  state.videoSceneIdx = 0;
-  state.videoProgress = 0;
+  state.videoSceneIdx = safeIdx;
+  state.videoProgress = (safeIdx / Math.max(1, vid.scenes.length)) * 100;
 
   const modal = document.getElementById('videoModal');
   if (!modal) return;
   modal.classList.remove('hidden');
   renderVideoModalShell(vid);
 
-  // Mount live Three.js 3D Character Story Engine
+  // Mount live Three.js Persistent-Cast 3D Story Engine
   const stageEl = document.getElementById('story3DCanvasMount');
   if (stageEl && LegalWorldScene.isWebGLSupported()) {
     state.storyPlayer = new StoryVideo3DPlayer(stageEl, vid, {
@@ -1514,16 +1540,22 @@ function openVideoModal(videoId) {
       onSceneChange: (idx) => {
         state.videoSceneIdx = idx;
         updateVideoSceneOverlay(vid);
-        if (state.videoVoiceEnabled) speakSceneCaption(vid.scenes[idx]?.caption || '');
+        if (state.videoVoiceEnabled) speakScene(vid.scenes[idx]);
       },
       onEnded: () => {
-        state.videoPlaying = false;
-        updateVideoPlayButton();
+        // Seamlessly continue to the next chapter so all 11 legal stories flow as ONE journey!
+        const curIdx = VIDEOS.findIndex((v) => v.id === vid.id);
+        if (curIdx >= 0 && curIdx < VIDEOS.length - 1) {
+          openVideoModal(VIDEOS[curIdx + 1].id, 0);
+        } else {
+          state.videoPlaying = false;
+          updateVideoPlayButton();
+        }
       },
     });
-    state.storyPlayer.init();
+    state.storyPlayer.init(safeIdx);
     state.storyPlayer.play();
-    if (state.videoVoiceEnabled) speakSceneCaption(vid.scenes[0]?.caption || '');
+    if (state.videoVoiceEnabled) speakScene(vid.scenes[safeIdx]);
   }
 }
 
@@ -1543,13 +1575,15 @@ function closeVideoModal() {
   document.getElementById('videoModal')?.classList.add('hidden');
 }
 
-function speakSceneCaption(text) {
-  if (!window.speechSynthesis || !text) return;
+function speakScene(sceneObj) {
+  if (!window.speechSynthesis || !sceneObj?.caption) return;
   try {
     window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
+    const u = new SpeechSynthesisUtterance(sceneObj.caption);
+    const spec = STORY_CAST?.[sceneObj.speakerId]?.voice;
     u.lang = 'vi-VN';
-    u.rate = 1.02;
+    u.pitch = spec?.pitch ?? 1.0;
+    u.rate = spec?.rate ?? 1.0;
     window.speechSynthesis.speak(u);
   } catch {}
 }
@@ -1564,8 +1598,7 @@ function renderVideoModalShell(vid) {
       <div class="min-w-0">
         <div class="flex flex-wrap items-center gap-2">
           <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-cyan-400/20 text-cyan-200 border border-cyan-400/35">${vid.code}</span>
-          <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-500/20 text-blue-200 border border-blue-400/35">CÂU CHUYỆN 3D CÓ NHÂN VẬT</span>
-          <span class="text-[11px] text-amber-300 font-medium">${esc(vid.characterName)}</span>
+          <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-500/20 text-blue-200 border border-blue-400/35">MỘT HÀNH TRÌNH · 11 CÂU CHUYỆN PHÁP LUẬT</span>
         </div>
         <h3 class="text-sm sm:text-base font-bold text-white truncate mt-1">${esc(vid.title)}</h3>
       </div>
@@ -1574,17 +1607,14 @@ function renderVideoModalShell(vid) {
       </button>
     </div>
 
-    <!-- 3D Character Animated Story Stage -->
+    <!-- 3D Persistent-Cast Animated Story Stage -->
     <div id="videoStageBox" class="relative aspect-video bg-[#050e24] overflow-hidden">
       <div id="story3DCanvasMount" class="absolute inset-0 w-full h-full"></div>
 
-      <!-- Top Scene Badge Overlay -->
+      <!-- Top Scene Badge Overlay (Clean — NO "Nhân vật: Khối 3D" tag!) -->
       <div id="storySceneTopBadge" class="absolute top-3 left-3 right-3 flex items-center justify-between gap-2 pointer-events-none">
         <div class="px-3 py-1.5 rounded-xl bg-slate-950/80 border border-cyan-400/35 backdrop-blur-md text-xs font-bold text-cyan-200">
           ${esc(sc.title)}
-        </div>
-        <div class="px-3 py-1.5 rounded-xl bg-slate-950/80 border border-amber-400/35 backdrop-blur-md text-xs font-semibold text-amber-200">
-          Nhân vật: ${esc(sc.speaker)}
         </div>
       </div>
 
@@ -1616,9 +1646,9 @@ function renderVideoModalShell(vid) {
       </div>
     </div>
 
-    <!-- Storyboard 4 Scene Beats (Click any beat to jump!) -->
+    <!-- Storyboard Scene Beats -->
     <div class="p-4 bg-slate-950/90 border-t border-white/10 space-y-3">
-      <div id="storyBeatsStrip" class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+      <div id="storyBeatsStrip" class="grid grid-cols-1 sm:grid-cols-${Math.min(3, vid.scenes.length)} gap-2">
         ${vid.scenes
           .map(
             (item, idx) => `
@@ -1641,7 +1671,7 @@ function renderVideoModalShell(vid) {
         ${VIDEOS.map((item) => {
           const active = item.id === vid.id;
           return `
-            <button type="button" onclick="window.LegalWorld.openVideoModal('${item.id}')"
+            <button type="button" onclick="window.LegalWorld.openVideoModal('${item.id}', 0)"
               class="p-2 rounded-xl text-left border transition ${
                 active
                   ? 'bg-cyan-500/20 border-cyan-300/60 text-white'
@@ -1652,7 +1682,7 @@ function renderVideoModalShell(vid) {
                 <span>${item.code}</span>
                 <span>${item.duration}</span>
               </div>
-              <div class="text-[11px] font-semibold truncate">${esc(item.title.split('—')[0].trim())}</div>
+              <div class="text-[11px] font-semibold truncate">${esc(item.title.split('(')[0].trim())}</div>
             </button>
           `;
         }).join('')}
@@ -1668,7 +1698,6 @@ function updateVideoSceneOverlay(vid) {
   if (topBadge) {
     topBadge.innerHTML = `
       <div class="px-3 py-1.5 rounded-xl bg-slate-950/80 border border-cyan-400/35 backdrop-blur-md text-xs font-bold text-cyan-200">${esc(sc.title)}</div>
-      <div class="px-3 py-1.5 rounded-xl bg-slate-950/80 border border-amber-400/35 backdrop-blur-md text-xs font-semibold text-amber-200">Nhân vật: ${esc(sc.speaker)}</div>
     `;
   }
   const subBox = document.getElementById('storySubtitleBox');
@@ -1713,7 +1742,7 @@ function jumpToVideoScene(idx) {
   state.storyPlayer?.jumpToScene(idx);
   const vid = VIDEOS.find((v) => v.id === state.activeVideoId) || VIDEOS[0];
   updateVideoSceneOverlay(vid);
-  if (state.videoVoiceEnabled) speakSceneCaption(vid.scenes[idx]?.caption || '');
+  if (state.videoVoiceEnabled) speakScene(vid.scenes[idx]);
 }
 
 function toggleVideoSubtitles() {
@@ -1738,7 +1767,7 @@ function toggleVideoVoice() {
   }
   if (state.videoVoiceEnabled) {
     const vid = VIDEOS.find((v) => v.id === state.activeVideoId) || VIDEOS[0];
-    speakSceneCaption(vid.scenes[state.videoSceneIdx]?.caption || '');
+    speakScene(vid.scenes[state.videoSceneIdx]);
   } else if (window.speechSynthesis) {
     window.speechSynthesis.cancel();
   }
