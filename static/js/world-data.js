@@ -521,6 +521,7 @@ window.LegalWorldData = (function () {
       scenes: [
         {
           id: 'scene-1-land',
+          audioFile: 'scene_01.mp3',
           time: '00:00',
           domainId: 'dat-dai-nha-o',
           title: 'Lĩnh vực 1 · Đất đai & Nhà ở',
@@ -535,6 +536,7 @@ window.LegalWorldData = (function () {
         },
         {
           id: 'scene-2-inheritance',
+          audioFile: 'scene_02.mp3',
           time: '00:40',
           domainId: 'thua-ke',
           title: 'Lĩnh vực 2 · Thừa kế',
@@ -549,6 +551,7 @@ window.LegalWorldData = (function () {
         },
         {
           id: 'scene-3-family',
+          audioFile: 'scene_03.mp3',
           time: '01:18',
           domainId: 'hon-nhan-gia-dinh',
           title: 'Lĩnh vực 3 · Hôn nhân & Gia đình',
@@ -574,6 +577,7 @@ window.LegalWorldData = (function () {
       scenes: [
         {
           id: 'scene-4-labor',
+          audioFile: 'scene_04.mp3',
           time: '00:00',
           domainId: 'lao-dong',
           title: 'Lĩnh vực 4 · Lao động',
@@ -588,6 +592,7 @@ window.LegalWorldData = (function () {
         },
         {
           id: 'scene-5-traffic',
+          audioFile: 'scene_05.mp3',
           time: '00:40',
           domainId: 'giao-thong',
           title: 'Lĩnh vực 5 · Giao thông',
@@ -613,6 +618,7 @@ window.LegalWorldData = (function () {
       scenes: [
         {
           id: 'scene-6-contract',
+          audioFile: 'scene_06.mp3',
           time: '00:00',
           domainId: 'hop-dong-dan-su',
           title: 'Lĩnh vực 6 · Hợp đồng & Dân sự',
@@ -627,6 +633,7 @@ window.LegalWorldData = (function () {
         },
         {
           id: 'scene-7-business',
+          audioFile: 'scene_07.mp3',
           time: '00:45',
           domainId: 'kinh-doanh-doanh-nghiep',
           title: 'Lĩnh vực 7 · Kinh doanh & Doanh nghiệp',
@@ -641,6 +648,7 @@ window.LegalWorldData = (function () {
         },
         {
           id: 'scene-8-admin',
+          audioFile: 'scene_08.mp3',
           time: '01:25',
           domainId: 'hanh-chinh-giay-to',
           title: 'Lĩnh vực 8 · Hành chính & Giấy tờ',
@@ -666,6 +674,7 @@ window.LegalWorldData = (function () {
       scenes: [
         {
           id: 'scene-9-criminal',
+          audioFile: 'scene_09.mp3',
           time: '00:00',
           domainId: 'hinh-su-to-tung',
           title: 'Lĩnh vực 9 · Hình sự & Tố tụng',
@@ -680,6 +689,7 @@ window.LegalWorldData = (function () {
         },
         {
           id: 'scene-10-tax',
+          audioFile: 'scene_10.mp3',
           time: '00:50',
           domainId: 'thue',
           title: 'Lĩnh vực 10 · Thuế',
@@ -705,6 +715,7 @@ window.LegalWorldData = (function () {
       scenes: [
         {
           id: 'scene-11-insurance',
+          audioFile: 'scene_11.mp3',
           time: '00:00',
           domainId: 'bao-hiem',
           title: 'Lĩnh vực 11 · Bảo hiểm',
@@ -719,6 +730,7 @@ window.LegalWorldData = (function () {
         },
         {
           id: 'scene-12-finale',
+          audioFile: 'scene_12.mp3',
           time: '00:48',
           domainId: null,
           title: 'Lời kết · Kết nối toàn bộ câu chuyện',
