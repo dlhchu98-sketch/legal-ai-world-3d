@@ -1,6 +1,7 @@
 // ============================================================================
-// LEGAL AI WORLD (UI_02) — Structured Domain, Zone, 3D Story Video,
-// HUST IT-Style Concise Definitions (with Google Ref Links) & Presentation Data
+// LEGAL AI WORLD (UI_03) — Structured Domain, Zone, 11-Story 3D Journey,
+// Persistent Cast (Minh, Linh, Bà Hoa, Tuấn, Chị Hương, Ông Thành, Hân - SV Thăng Long),
+// Concise IT Engineering Definitions (with Google Ref Links) & Presentation Data
 // ============================================================================
 
 window.LegalWorldData = (function () {
@@ -30,7 +31,7 @@ window.LegalWorldData = (function () {
       code: 'KHU VỰC 01',
       name: 'Legal Discovery',
       viTitle: 'Quảng trường Khám phá Pháp luật',
-      subtitle: '11 lĩnh vực pháp luật với mô hình 3D trực quan & kho dữ liệu thật',
+      subtitle: '11 lĩnh vực pháp luật liên kết trong Hành trình của Minh & kho dữ liệu thật',
       color: '#38BDF8',
       accent: '#0EA5E9',
       position: [-15, 0, -10],
@@ -39,7 +40,7 @@ window.LegalWorldData = (function () {
       agentPos: [-9.8, 0, -6.5],
       videoId: 'video-01',
       guideSpeech:
-        'Legal Discovery ánh xạ 11 nhóm lĩnh vực pháp luật phổ biến vào kho văn bản chuẩn hóa và ngân hàng câu hỏi kiểm thử, giúp phân loại miền ngữ nghĩa (domain routing) chính xác trước khi truy xuất.',
+        'Quảng trường Pháp luật 3D kết nối 11 lĩnh vực với câu chuyện xuyên suốt của Minh và kho 20 văn bản pháp luật thật. Nhấn vào từng mô hình 3D để xem tình huống pháp lý và mở trực tiếp phân cảnh câu chuyện 3D.',
       googleUrl: 'https://www.google.com/search?q=Domain+routing+classification+Legal+AI+NLP',
       googleLabel: 'Tìm hiểu Domain Routing trong Legal AI trên Google',
     },
@@ -102,7 +103,7 @@ window.LegalWorldData = (function () {
       code: 'KHU VỰC 05',
       name: 'Demo Arena',
       viTitle: 'Sân khấu Trình diễn Hệ thống',
-      subtitle: 'Chạy thực tế toàn bộ pipeline 7 bước RAG → Agent → Citation Validator',
+      subtitle: 'Chạy thực tế toàn bộ pipeline 7 bước & Xem Hành trình 11 Câu chuyện Pháp luật 3D',
       color: '#34D399',
       accent: '#22D3EE',
       position: [0, 0, -18],
@@ -111,14 +112,130 @@ window.LegalWorldData = (function () {
       agentPos: [4.2, 0, -13.5],
       videoId: 'video-05',
       guideSpeech:
-        'Demo Arena tổng hợp trọn vẹn pipeline end-to-end: nhận câu hỏi đầu vào bất kỳ, thực thi 7 bước xử lý thực tế, hiển thị bằng chứng gốc và chấm trạng thái xác minh minh bạch.',
+        'Demo Arena tổng hợp trọn vẹn pipeline end-to-end: nhận câu hỏi đầu vào bất kỳ, thực thi 7 bước xử lý thực tế, hiển thị bằng chứng gốc và trình chiếu Hành trình 11 câu chuyện pháp luật 3D.',
       googleUrl: 'https://www.google.com/search?q=End+to+end+RAG+Agent+evaluation+pipeline+FastAPI',
       googleLabel: 'Tìm hiểu kiến trúc End-to-End RAG Pipeline trên Google',
     },
   };
 
   // --------------------------------------------------------------------------
-  // 2. 11 Legal Discovery Domains
+  // 2. Persistent Story Character Cast (Consistent appearance, outfit & voice)
+  // --------------------------------------------------------------------------
+  const STORY_CAST = {
+    han: {
+      id: 'han',
+      name: 'Hân (Sinh viên Thăng Long)',
+      role: 'Người dẫn chuyện',
+      shirt: 0x0ea5e9,
+      pants: 0x0f172a,
+      hair: 0x1e293b,
+      accent: 0xf59e0b,
+      voice: { pitch: 1.08, rate: 1.02 },
+    },
+    minh: {
+      id: 'minh',
+      name: 'Minh',
+      role: 'Nhân vật chính · Sinh viên mới tốt nghiệp',
+      shirt: 0x1d4ed8,
+      pants: 0x0f172a,
+      hair: 0x111827,
+      accent: 0x38bdf8,
+      voice: { pitch: 0.96, rate: 1.02 },
+    },
+    linh: {
+      id: 'linh',
+      name: 'Linh',
+      role: 'Em gái Minh',
+      shirt: 0xf472b6,
+      pants: 0x1e293b,
+      hair: 0x3b2314,
+      accent: 0xfbcfe8,
+      voice: { pitch: 1.18, rate: 1.04 },
+    },
+    ba_hoa: {
+      id: 'ba_hoa',
+      name: 'Bà Hoa',
+      role: 'Mẹ Minh',
+      shirt: 0x7e22ce,
+      pants: 0x1e1b4b,
+      hair: 0x334155,
+      accent: 0xe9d5ff,
+      voice: { pitch: 0.88, rate: 0.94 },
+    },
+    tuan: {
+      id: 'tuan',
+      name: 'Tuấn',
+      role: 'Bạn thân Minh',
+      shirt: 0x0891b2,
+      pants: 0x1e293b,
+      hair: 0x1f2937,
+      accent: 0x67e8f9,
+      voice: { pitch: 1.02, rate: 1.06 },
+    },
+    chi_huong: {
+      id: 'chi_huong',
+      name: 'Chị Hương – Luật sư',
+      role: 'Luật sư hướng dẫn pháp lý',
+      shirt: 0x0f2544,
+      pants: 0x020617,
+      hair: 0x1e1b18,
+      accent: 0xf59e0b,
+      voice: { pitch: 1.0, rate: 0.98 },
+    },
+    ong_thanh: {
+      id: 'ong_thanh',
+      name: 'Ông Thành – Đối tác',
+      role: 'Đối tác kinh doanh',
+      shirt: 0x334155,
+      pants: 0x0f172a,
+      hair: 0x475569,
+      accent: 0xb91c1c,
+      voice: { pitch: 0.82, rate: 0.95 },
+    },
+    quan_ly: {
+      id: 'quan_ly',
+      name: 'Quản lý công ty',
+      role: 'Quản lý công ty công nghệ',
+      shirt: 0x1e3a8a,
+      pants: 0x0f172a,
+      hair: 0x1e293b,
+      accent: 0x93c5fd,
+      voice: { pitch: 0.9, rate: 0.98 },
+    },
+    co_quan: {
+      id: 'co_quan',
+      name: 'Đại diện cơ quan chức năng',
+      role: 'Cơ quan có thẩm quyền',
+      shirt: 0x14532d,
+      pants: 0x052e16,
+      hair: 0x111827,
+      accent: 0xfacc15,
+      voice: { pitch: 0.86, rate: 0.96 },
+    },
+    ke_toan: {
+      id: 'ke_toan',
+      name: 'Kế toán viên',
+      role: 'Phụ trách kế toán & thuế',
+      shirt: 0x0f766e,
+      pants: 0x0f172a,
+      hair: 0x27272a,
+      accent: 0x5eead4,
+      voice: { pitch: 1.06, rate: 1.0 },
+    },
+    nhan_vien: {
+      id: 'nhan_vien',
+      name: 'Nhân viên cửa hàng',
+      role: 'Đội ngũ cùng làm việc với Minh',
+      shirt: 0x2563eb,
+      pants: 0x1e293b,
+      hair: 0x1e293b,
+      accent: 0x38bdf8,
+      voice: { pitch: 1.1, rate: 1.02 },
+    },
+  };
+
+  // --------------------------------------------------------------------------
+  // 3. 11 Legal Discovery Domains (Directly linked to the 11 Story Scenes!)
   // --------------------------------------------------------------------------
   const LEGAL_DOMAINS = [
     {
@@ -130,6 +247,13 @@ window.LegalWorldData = (function () {
       emblemType: 'worker',
       questionDomain: 'LAO ĐỘNG',
       docKeywords: ['lao động', 'bảo hiểm xã hội'],
+      storyRef: {
+        videoId: 'video-02',
+        sceneIdx: 0,
+        chapter: 'Chương 2 · Bước chân vào cuộc sống tự lập',
+        characters: 'Minh, Quản lý công ty công nghệ',
+        situation: 'Minh ký hợp đồng lao động, tìm hiểu tiền lương, thời gian làm việc, nghỉ phép và quyền lợi NLĐ.',
+      },
       description:
         'Quan hệ lao động, hợp đồng lao động, tiền lương, thời giờ làm việc, nghỉ ngơi và chấm dứt hợp đồng lao động.',
       commonIssues: [
@@ -148,6 +272,13 @@ window.LegalWorldData = (function () {
       questionDomain: 'DÂN SỰ',
       questionCategories: ['Đất đai', 'Nhà ở'],
       docKeywords: ['đất đai', 'nhà ở'],
+      storyRef: {
+        videoId: 'video-01',
+        sceneIdx: 0,
+        chapter: 'Chương 1 · Khởi đầu từ một mái nhà',
+        characters: 'Minh, Linh, Bà Hoa',
+        situation: 'Gia đình muốn sửa lại căn nhà cũ của ông bà để kinh doanh; Minh xác minh giấy tờ nhà đất và quyền sử dụng đất.',
+      },
       description:
         'Quyền sử dụng đất, cấp sổ đỏ, chuyển nhượng, sở hữu và giao dịch mua bán, cho thuê nhà ở.',
       commonIssues: [
@@ -166,6 +297,13 @@ window.LegalWorldData = (function () {
       questionDomain: 'DÂN SỰ',
       questionCategories: ['Hôn nhân và gia đình'],
       docKeywords: ['hôn nhân và gia đình'],
+      storyRef: {
+        videoId: 'video-01',
+        sceneIdx: 2,
+        chapter: 'Chương 1 · Khởi đầu từ một mái nhà',
+        characters: 'Minh, Bà Hoa',
+        situation: 'Bà Hoa chia sẻ tâm tư gia đình; Minh hiểu quyền và nghĩa vụ giữa cha mẹ, con cái cần được tôn trọng và bảo vệ.',
+      },
       description:
         'Điều kiện kết hôn, tài sản chung — tài sản riêng vợ chồng, ly hôn, quyền nuôi con và cấp dưỡng.',
       commonIssues: [
@@ -184,6 +322,13 @@ window.LegalWorldData = (function () {
       questionDomain: 'DÂN SỰ',
       questionCategories: ['Thừa kế'],
       docKeywords: ['dân sự', 'tố tụng dân sự'],
+      storyRef: {
+        videoId: 'video-01',
+        sceneIdx: 1,
+        chapter: 'Chương 1 · Khởi đầu từ một mái nhà',
+        characters: 'Minh, Linh',
+        situation: 'Linh tìm thấy bản di chúc ông nội để lại khi dọn nhà; hai anh em tìm hiểu quy định chia di sản thừa kế theo luật.',
+      },
       description:
         'Di chúc hợp pháp, hàng thừa kế theo pháp luật, người thừa kế không phụ thuộc nội dung di chúc và chia di sản.',
       commonIssues: [
@@ -201,6 +346,13 @@ window.LegalWorldData = (function () {
       emblemType: 'traffic_light',
       questionDomain: 'GIAO THÔNG',
       docKeywords: ['giao thông', 'đường bộ', 'tốc độ', 'tải trọng', 'bến xe'],
+      storyRef: {
+        videoId: 'video-02',
+        sceneIdx: 1,
+        chapter: 'Chương 2 · Bước chân vào cuộc sống tự lập',
+        characters: 'Minh, Tuấn',
+        situation: 'Đèn giao thông chuyển đỏ ở ngã tư đông đúc; Minh kịp thời nhắc Tuấn dừng lại để bảo vệ an toàn.',
+      },
       description:
         'Quy tắc giao thông đường bộ, giấy phép lái xe, tốc độ, khoảng cách an toàn và xử phạt vi phạm hành chính.',
       commonIssues: [
@@ -219,6 +371,13 @@ window.LegalWorldData = (function () {
       questionDomain: 'DÂN SỰ',
       questionCategories: ['Hợp đồng', 'Vay nợ', 'Bồi thường thiệt hại'],
       docKeywords: ['dân sự', 'biện pháp bảo đảm', 'sở hữu trí tuệ'],
+      storyRef: {
+        videoId: 'video-03',
+        sceneIdx: 0,
+        chapter: 'Chương 3 · Giấc mơ kinh doanh và những thử thách',
+        characters: 'Minh, Tuấn, Ông Thành, Chị Hương',
+        situation: 'Mở cửa hàng công nghệ và phát sinh bất đồng điều khoản hợp đồng với đối tác Ông Thành; Chị Hương tư vấn xem kỹ quyền và nghĩa vụ.',
+      },
       description:
         'Giao kết và thực hiện hợp đồng dân sự, vay tài sản, biện pháp bảo đảm và bồi thường thiệt hại ngoài hợp đồng.',
       commonIssues: [
@@ -236,6 +395,13 @@ window.LegalWorldData = (function () {
       emblemType: 'business_office',
       questionDomain: null,
       docKeywords: ['sở hữu trí tuệ', 'doanh nghiệp', 'thương mại'],
+      storyRef: {
+        videoId: 'video-03',
+        sceneIdx: 1,
+        chapter: 'Chương 3 · Giấc mơ kinh doanh và những thử thách',
+        characters: 'Minh, Tuấn',
+        situation: 'Minh tìm hiểu thủ tục thành lập doanh nghiệp, loại hình công ty và trách nhiệm người đại diện pháp luật.',
+      },
       description:
         'Hoạt động kinh doanh, sở hữu trí tuệ thương mại và quản trị doanh nghiệp.',
       commonIssues: [
@@ -252,6 +418,13 @@ window.LegalWorldData = (function () {
       emblemType: 'admin_docs',
       questionDomain: 'GIÁO DỤC',
       docKeywords: ['giáo dục', 'tuyển sinh', 'đào tạo', 'nghị quyết', 'nghị định'],
+      storyRef: {
+        videoId: 'video-03',
+        sceneIdx: 2,
+        chapter: 'Chương 3 · Giấc mơ kinh doanh và những thử thách',
+        characters: 'Minh, Chị Hương',
+        situation: 'Chị Hương hướng dẫn Minh rà soát hồ sơ hành chính, tránh sai sót thông tin làm chậm trễ đăng ký kinh doanh.',
+      },
       description:
         'Hồ sơ hành chính, căn cước công dân, quy chế giáo dục — đào tạo và văn bản hướng dẫn thi hành.',
       commonIssues: [
@@ -268,6 +441,13 @@ window.LegalWorldData = (function () {
       emblemType: 'justice_gavel',
       questionDomain: null,
       docKeywords: ['tố tụng'],
+      storyRef: {
+        videoId: 'video-04',
+        sceneIdx: 0,
+        chapter: 'Chương 4 · Khi thử thách thực sự xuất hiện',
+        characters: 'Minh, Chị Hương, Cơ quan chức năng',
+        situation: 'Phát hiện dấu hiệu giả mạo giấy tờ trong giao dịch cửa hàng; trình báo và tìm hiểu quy trình xác minh dựa trên chứng cứ.',
+      },
       description:
         'Trình tự, thủ tục khởi kiện, giải quyết vụ án tại Tòa án (hiện có Bộ luật Tố tụng dân sự; phần Hình sự sẵn sàng mở rộng).',
       commonIssues: [
@@ -284,6 +464,13 @@ window.LegalWorldData = (function () {
       emblemType: 'tax_calc',
       questionDomain: null,
       docKeywords: ['thuế'],
+      storyRef: {
+        videoId: 'video-04',
+        sceneIdx: 1,
+        chapter: 'Chương 4 · Khi thử thách thực sự xuất hiện',
+        characters: 'Minh, Kế toán',
+        situation: 'Doanh thu cửa hàng ổn định; Minh tìm hiểu kê khai, nộp thuế và quản lý hóa đơn chứng từ minh bạch.',
+      },
       description:
         'Nghĩa vụ kê khai, quyết toán thuế thu nhập cá nhân, thuế doanh nghiệp và quản lý thuế.',
       commonIssues: [
@@ -301,6 +488,13 @@ window.LegalWorldData = (function () {
       questionDomain: 'LAO ĐỘNG',
       questionCategories: ['Tiền lương và bảo hiểm'],
       docKeywords: ['bảo hiểm xã hội'],
+      storyRef: {
+        videoId: 'video-05',
+        sceneIdx: 0,
+        chapter: 'Chương 5 · Bảo vệ thành quả và hướng đến tương lai',
+        characters: 'Minh, Nhân viên',
+        situation: 'Minh tìm hiểu BHXH, BHYT để đảm bảo quyền lợi cho bản thân và đội ngũ nhân viên cửa hàng.',
+      },
       description:
         'Bảo hiểm xã hội bắt buộc và tự nguyện, ốm đau, thai sản, hưu trí, tử tuất theo Luật Bảo hiểm xã hội.',
       commonIssues: [
@@ -312,253 +506,247 @@ window.LegalWorldData = (function () {
   ];
 
   // --------------------------------------------------------------------------
-  // 3. 5 Interactive 3D Character Story Videos (Inspired by nlm storytelling)
+  // 4. 5 Chapters — MỘT HÀNH TRÌNH · 11 CÂU CHUYỆN PHÁP LUẬT + LỜI KẾT
+  // Persistent cast keeps exact same appearance, outfit & voice across all scenes!
   // --------------------------------------------------------------------------
   const VIDEOS = [
     {
       id: 'video-01',
-      code: 'CHƯƠNG 01',
-      title: 'Câu chuyện của Minh — Bài toán Tra cứu Luật & Kiến trúc LEGAL AI',
-      zoneId: 'overview',
-      duration: '01:40',
-      src: null,
+      code: 'CHƯƠNG 1',
+      title: 'Khởi đầu từ một mái nhà (Đất đai · Thừa kế · Gia đình)',
+      zoneId: 'discovery',
+      duration: '01:30',
       accentFrom: '#081A3E',
       accentTo: '#0284C7',
-      characterName: 'Sinh viên Minh (ĐHBK) & Trợ lý AI 3D',
-      storyTheme: 'intro_story',
       summary:
-        'Theo chân Minh — sinh viên Bách Khoa cần tra cứu quy định pháp luật giữa hàng nghìn trang văn bản chồng chéo — và cách kiến trúc 3 tầng RAG + Agent + Citation Validator giải quyết bài toán.',
+        'Minh và Linh trở về nhà cùng Bà Hoa sửa lại căn nhà cũ của ông bà để kinh doanh — mở ra 3 câu chuyện pháp lý đầu tiên: Đất đai & Nhà ở, Thừa kế và Hôn nhân & Gia đình.',
       scenes: [
         {
+          id: 'scene-1-land',
           time: '00:00',
-          title: 'Cảnh 1 · Bối cảnh thực tế',
-          speaker: 'Minh (SV Bách Khoa)',
-          caption: 'Minh đối mặt hàng chục Bộ luật, Nghị định và Thông tư sửa đổi. Tra cứu thủ công tốn hàng giờ và rất dễ nhầm văn bản hết hiệu lực.',
-          camera: [8.5, 4.8, 9.5],
+          domainId: 'dat-dai-nha-o',
+          title: 'Lĩnh vực 1 · Đất đai & Nhà ở',
+          speaker: 'Hân (Sinh viên Thăng Long)',
+          speakerId: 'han',
+          actors: ['minh', 'linh', 'ba_hoa'],
+          propTheme: 'house_land',
+          camera: [8.4, 4.6, 9.2],
           mood: 'problem',
+          caption:
+            'Một ngày cuối tuần, Minh và Linh trở về nhà. Bà Hoa muốn sửa lại căn nhà cũ của ông bà làm nơi kinh doanh, nhưng giấy tờ nhà đất còn nhiều điểm cần xác minh. Minh bắt đầu tìm hiểu quyền sử dụng đất và giấy chứng nhận.',
         },
         {
-          time: '00:25',
-          title: 'Cảnh 2 · Rủi ro ảo giác của LLM thuần',
-          speaker: 'AI LegalBot 3D',
-          caption: 'Nếu chỉ hỏi LLM thông thường không có kho văn bản gốc, mô hình dễ tự bịa số Điều/Khoản nghe rất hợp lý nhưng sai sự thật.',
-          camera: [0, 5.2, 10.5],
-          mood: 'warning',
+          id: 'scene-2-inheritance',
+          time: '00:30',
+          domainId: 'thua-ke',
+          title: 'Lĩnh vực 2 · Thừa kế',
+          speaker: 'Minh',
+          speakerId: 'minh',
+          actors: ['minh', 'linh'],
+          propTheme: 'inheritance',
+          camera: [-6.8, 4.8, 8.8],
+          mood: 'process',
+          caption:
+            'Trong lúc dọn dẹp căn nhà, Linh tìm thấy bản di chúc của ông nội để lại. Minh nhận ra để bảo vệ quyền lợi mọi thành viên, gia đình cần căn cứ đúng quy định pháp luật về thừa kế thay vì chỉ dựa vào lời nói.',
         },
         {
-          time: '00:50',
-          title: 'Cảnh 3 · Kiến trúc 3 tầng ra đời',
-          speaker: 'AI LegalBot 3D',
-          caption: 'LEGAL AI ASSISTANT tách bạch 3 lớp: RAG truy xuất văn bản thật → LangGraph Agent phân rã câu hỏi → Citation Validator kiểm chứng 6 tiêu chí.',
-          camera: [-7.5, 5.5, 8.8],
-          mood: 'solution',
-        },
-        {
-          time: '01:15',
-          title: 'Cảnh 4 · Kết quả minh bạch cho Minh',
-          speaker: 'Minh (SV Bách Khoa)',
-          caption: 'Chỉ sau vài giây, Minh nhận được câu trả lời chuẩn 5 phần kèm trích đoạn nguyên văn Điều/Khoản và nhãn xác minh rõ ràng!',
-          camera: [4.2, 4.0, 8.5],
+          id: 'scene-3-family',
+          time: '01:00',
+          domainId: 'hon-nhan-gia-dinh',
+          title: 'Lĩnh vực 3 · Hôn nhân & Gia đình',
+          speaker: 'Bà Hoa',
+          speakerId: 'ba_hoa',
+          actors: ['minh', 'ba_hoa', 'linh'],
+          propTheme: 'family',
+          camera: [4.2, 4.3, 8.6],
           mood: 'success',
+          caption:
+            'Bà Hoa chia sẻ những tâm tư về gia đình và trách nhiệm giữa các thành viên. Minh và Linh hiểu rằng tài sản không phải là tất cả — quyền, nghĩa vụ giữa cha mẹ và con cái cũng cần được tôn trọng và bảo vệ.',
         },
       ],
     },
     {
       id: 'video-02',
-      code: 'CHƯƠNG 02',
-      title: 'Câu chuyện của Anh Nam — Hành trình Vector Search trong RAG Library',
+      code: 'CHƯƠNG 2',
+      title: 'Bước chân vào cuộc sống tự lập (Lao động · Giao thông)',
       zoneId: 'rag',
-      duration: '01:45',
-      src: null,
+      duration: '01:05',
       accentFrom: '#062C43',
       accentTo: '#06B6D4',
-      characterName: 'Anh Nam (Người dân) & Khối Qdrant 3D',
-      storyTheme: 'rag_story',
       summary:
-        'Anh Nam cần hỏi điều kiện chuyển nhượng sổ đỏ. Xem câu hỏi tiếng Việt biến thành vector ánh sáng, xuyên qua 12.679 chunks trên Qdrant để lấy đúng Điều luật ACTIVE.',
+        'Minh bắt đầu công việc đầu tiên tại công ty công nghệ và gặp tình huống giao thông cùng bạn thân Tuấn trên đường đi làm.',
       scenes: [
         {
+          id: 'scene-4-labor',
           time: '00:00',
-          title: 'Cảnh 1 · Câu hỏi chuyển nhượng đất',
-          speaker: 'Anh Nam',
-          caption: 'Anh Nam cầm Giấy chứng nhận QSDĐ và đặt câu hỏi: "Đất gia đình tôi cần đủ điều kiện gì để được chuyển nhượng hợp pháp?"',
-          camera: [7.8, 4.5, 9.2],
-          mood: 'problem',
-        },
-        {
-          time: '00:25',
-          title: 'Cảnh 2 · Chunking theo cấu trúc pháp lý',
-          speaker: 'Hệ thống RAG Pipeline',
-          caption: '20 văn bản pháp luật gốc được tách chuẩn Phần → Chương → Mục → Điều → Khoản → Điểm thành 12.679 chunks bảo toàn 100% nguyên văn.',
-          camera: [0, 5.5, 9.8],
+          domainId: 'lao-dong',
+          title: 'Lĩnh vực 4 · Lao động',
+          speaker: 'Minh',
+          speakerId: 'minh',
+          actors: ['minh', 'quan_ly'],
+          propTheme: 'worker',
+          camera: [7.6, 4.5, 9.0],
           mood: 'process',
+          caption:
+            'Sau việc gia đình, Minh nhận lời mời làm việc tại một công ty công nghệ. Trước khi ký hợp đồng lao động, cậu chủ động tìm hiểu kỹ về tiền lương, thời gian làm việc, chế độ nghỉ phép và quyền lợi người lao động.',
         },
         {
-          time: '00:55',
-          title: 'Cảnh 3 · Embedding & Qdrant Vector Search',
-          speaker: 'Khối Qdrant 3D',
-          caption: 'Câu hỏi được mã hóa thành vector ngữ nghĩa và đối chiếu trong không gian Qdrant, tự động lọc đúng phiên bản ACTIVE còn hiệu lực.',
-          camera: [-6.5, 4.8, 8.8],
-          mood: 'solution',
-        },
-        {
-          time: '01:20',
-          title: 'Cảnh 4 · Trích xuất đúng Điều luật Luật Đất đai',
-          speaker: 'Anh Nam',
-          caption: 'Hệ thống trả về đúng trích đoạn Luật Đất đai kèm metadata số hiệu, hiệu lực và điểm tương đồng giúp Anh Nam đối chiếu trực tiếp.',
-          camera: [4.5, 4.2, 8.2],
-          mood: 'success',
+          id: 'scene-5-traffic',
+          time: '00:32',
+          domainId: 'giao-thong',
+          title: 'Lĩnh vực 5 · Giao thông',
+          speaker: 'Tuấn',
+          speakerId: 'tuan',
+          actors: ['minh', 'tuan'],
+          propTheme: 'traffic_light',
+          camera: [-6.4, 4.7, 8.8],
+          mood: 'warning',
+          caption:
+            'Một sáng đi làm qua ngã tư đông đúc, đèn giao thông chuyển đỏ. Tuấn định đi tiếp nhưng Minh kịp nhắc bạn dừng lại — cả hai hiểu rằng tuân thủ luật giao thông giúp bảo vệ tính mạng của chính mình và mọi người.',
         },
       ],
     },
     {
       id: 'video-03',
-      code: 'CHƯƠNG 03',
-      title: 'Câu chuyện của Chị Lan — AI Agent phân rã vụ việc Lao động phức tạp',
+      code: 'CHƯƠNG 3',
+      title: 'Giấc mơ kinh doanh & Thử thách (Hợp đồng · Doanh nghiệp · Hành chính)',
       zoneId: 'agent',
-      duration: '01:50',
-      src: null,
+      duration: '01:35',
       accentFrom: '#10205A',
       accentTo: '#2563EB',
-      characterName: 'Chị Lan (Nhân sự) & LangGraph Agent 3D',
-      storyTheme: 'agent_story',
       summary:
-        'Chị Lan bị doanh nghiệp thông báo đơn phương chấm dứt hợp đồng lao động. Xem AI Agent phân rã vụ việc thành 4 nhánh pháp lý độc lập và tổng hợp đa văn bản.',
+        'Minh và Tuấn khởi nghiệp mở cửa hàng công nghệ, đối mặt bất đồng hợp đồng với đối tác Ông Thành và được Luật sư Chị Hương đồng hành hoàn thiện thủ tục pháp lý.',
       scenes: [
         {
+          id: 'scene-6-contract',
           time: '00:00',
-          title: 'Cảnh 1 · Tình huống đa vấn đề',
-          speaker: 'Chị Lan',
-          caption: 'Công ty bất ngờ thông báo chấm dứt hợp đồng lao động với Chị Lan. Câu hỏi liên quan đồng thời tới điều kiện, báo trước, trợ cấp và bồi thường.',
-          camera: [8.0, 4.5, 9.5],
-          mood: 'problem',
+          domainId: 'hop-dong-dan-su',
+          title: 'Lĩnh vực 6 · Hợp đồng & Dân sự',
+          speaker: 'Chị Hương – Luật sư',
+          speakerId: 'chi_huong',
+          actors: ['minh', 'tuan', 'ong_thanh', 'chi_huong'],
+          propTheme: 'contract_pen',
+          camera: [8.2, 4.8, 9.6],
+          mood: 'warning',
+          caption:
+            'Minh và Tuấn cùng mở cửa hàng công nghệ, ký hợp đồng thuê mặt bằng và hợp tác kinh doanh nhưng phát sinh bất đồng với đối tác Ông Thành. Chị Hương khuyên Minh rà soát kỹ quyền và nghĩa vụ các bên theo hợp đồng.',
         },
         {
-          time: '00:28',
-          title: 'Cảnh 2 · LangGraph phân rã thành 4 nhánh',
-          speaker: 'LangGraph Agent 3D',
-          caption: 'Lõi AI Agent kích hoạt 4 nút mạng: (1) Điều kiện chấm dứt, (2) Thời hạn báo trước, (3) Quyền lợi NLĐ, (4) Trách nhiệm NSDLĐ.',
-          camera: [0, 6.0, 10.2],
-          mood: 'process',
-        },
-        {
-          time: '00:58',
-          title: 'Cảnh 3 · Truy xuất song song đa văn bản',
-          speaker: 'LangGraph Agent 3D',
-          caption: 'Mỗi nhánh tạo một sub-query chuyên biệt để truy xuất song song trên Bộ luật Lao động, Luật BHXH và Bộ luật Tố tụng dân sự.',
-          camera: [-7.2, 5.0, 8.5],
+          id: 'scene-7-business',
+          time: '00:32',
+          domainId: 'kinh-doanh-doanh-nghiep',
+          title: 'Lĩnh vực 7 · Kinh doanh & Doanh nghiệp',
+          speaker: 'Minh',
+          speakerId: 'minh',
+          actors: ['minh', 'tuan'],
+          propTheme: 'business_office',
+          camera: [-6.8, 4.9, 9.0],
           mood: 'solution',
+          caption:
+            'Để phát triển bền vững, Minh tìm hiểu thủ tục thành lập doanh nghiệp, chọn loại hình phù hợp và nắm rõ trách nhiệm người đại diện. Khởi nghiệp không chỉ cần ý tưởng mà cần nền tảng pháp lý vững chắc.',
         },
         {
-          time: '01:25',
-          title: 'Cảnh 4 · Tổng hợp mạch lạc & Self-Correction',
-          speaker: 'Chị Lan',
-          caption: 'Các mảnh bằng chứng được tổng hợp thành câu trả lời đầy đủ 4 khía cạnh. Nếu thiếu chứng cứ, Agent tự kích hoạt vòng lặp tìm lại.',
-          camera: [4.0, 4.0, 8.6],
-          mood: 'success',
+          id: 'scene-8-admin',
+          time: '01:04',
+          domainId: 'hanh-chinh-giay-to',
+          title: 'Lĩnh vực 8 · Hành chính & Giấy tờ',
+          speaker: 'Chị Hương – Luật sư',
+          speakerId: 'chi_huong',
+          actors: ['minh', 'chi_huong'],
+          propTheme: 'admin_docs',
+          camera: [4.6, 4.4, 8.6],
+          mood: 'process',
+          caption:
+            'Khi chuẩn bị hồ sơ đăng ký kinh doanh, chỉ một sai sót nhỏ về thông tin giấy tờ cũng dễ gây chậm trễ. Chị Hương trực tiếp hướng dẫn Minh kiểm tra hồ sơ, hoàn thiện thông tin và thực hiện đúng quy trình hành chính.',
         },
       ],
     },
     {
       id: 'video-04',
-      code: 'CHƯƠNG 04',
-      title: 'Câu chuyện của Kỹ sư An — Chốt chặn Citation Validator 6 tiêu chí',
+      code: 'CHƯƠNG 4',
+      title: 'Khi thử thách thực sự xuất hiện (Hình sự & Tố tụng · Thuế)',
       zoneId: 'validator',
-      duration: '01:55',
-      src: null,
+      duration: '01:10',
       accentFrom: '#3B1A06',
       accentTo: '#D97706',
-      characterName: 'Kỹ sư An & Khiên Citation Validator 3D',
-      storyTheme: 'validator_story',
       summary:
-        'Kỹ sư kiểm thử An đưa 2 nhận định (1 đúng luật, 1 sai lệch phủ định) qua cỗ máy Citation Validator 3D để chứng minh khả năng chặn đứng trích dẫn giả.',
+        'Cửa hàng gặp dấu hiệu giả mạo giấy tờ phải trình báo xác minh theo trình tự tố tụng; sau đó khi doanh thu ổn định, Minh thực hiện nghĩa vụ thuế minh bạch.',
       scenes: [
         {
+          id: 'scene-9-criminal',
           time: '00:00',
-          title: 'Cảnh 1 · Tách từng Legal Claim',
-          speaker: 'Kỹ sư An',
-          caption: 'Trước khi hiển thị cho người dùng, mọi câu trả lời AI đều bị tách thành từng nhận định pháp lý (Legal Claim) độc lập.',
-          camera: [7.5, 4.6, 9.2],
-          mood: 'process',
-        },
-        {
-          time: '00:30',
-          title: 'Cảnh 2 · Quét đối chiếu 6 tiêu chí',
-          speaker: 'Citation Validator 3D',
-          caption: 'Tia laser kiểm chứng 6 tiêu chí: Tồn tại văn bản, Số hiệu, Điều/Khoản, Khớp trích đoạn, Hỗ trợ Claim và Hiệu lực pháp lý.',
-          camera: [0, 5.2, 9.6],
-          mood: 'solution',
-        },
-        {
-          time: '01:00',
-          title: 'Cảnh 3 · Bắt lỗi mâu thuẫn (FAIL)',
-          speaker: 'Citation Validator 3D',
-          caption: 'Khi Claim nói "được phép" nhưng luật gốc ghi "nghiêm cấm", lá chắn lập tức bật báo đỏ FAIL và chặn câu trả lời sai!',
-          camera: [-6.8, 4.5, 8.8],
+          domainId: 'hinh-su-to-tung',
+          title: 'Lĩnh vực 9 · Hình sự & Tố tụng',
+          speaker: 'Chị Hương – Luật sư',
+          speakerId: 'chi_huong',
+          actors: ['minh', 'chi_huong', 'co_quan'],
+          propTheme: 'justice_gavel',
+          camera: [7.8, 4.7, 9.2],
           mood: 'warning',
+          caption:
+            'Minh phát hiện dấu hiệu giả mạo giấy tờ trong giao dịch của cửa hàng và trình báo cơ quan chức năng. Chị Hương giải thích mọi vụ việc đều phải được xem xét dựa trên chứng cứ và trình tự tố tụng, không kết luận bằng suy đoán.',
         },
         {
-          time: '01:28',
-          title: 'Cảnh 4 · Minh bạch PASS vs UNVERIFIED',
-          speaker: 'Kỹ sư An',
-          caption: 'Chỉ khi có bằng chứng thật hỗ trợ trực tiếp mới đạt PASS; nguồn DEMO hoặc thiếu căn cứ luôn gắn INSUFFICIENT EVIDENCE / UNVERIFIED.',
-          camera: [4.2, 4.2, 8.5],
-          mood: 'success',
+          id: 'scene-10-tax',
+          time: '00:35',
+          domainId: 'thue',
+          title: 'Lĩnh vực 10 · Thuế',
+          speaker: 'Minh',
+          speakerId: 'minh',
+          actors: ['minh', 'ke_toan'],
+          propTheme: 'tax_calc',
+          camera: [-6.5, 4.6, 8.8],
+          mood: 'solution',
+          caption:
+            'Vượt qua khó khăn, doanh thu cửa hàng ổn định dần. Minh cùng kế toán tìm hiểu nghĩa vụ kê khai, nộp thuế và quản lý hóa đơn chứng từ — kinh doanh minh bạch tạo dựng niềm tin bền vững với khách hàng.',
         },
       ],
     },
     {
       id: 'video-05',
-      code: 'CHƯƠNG 05',
-      title: 'Sân khấu Bảo vệ Đồ án — Toàn cảnh Sản phẩm LEGAL AI ASSISTANT',
+      code: 'CHƯƠNG 5',
+      title: 'Bảo vệ thành quả & Lời kết Hành trình 11 Lĩnh vực',
       zoneId: 'arena',
-      duration: '01:45',
-      src: null,
+      duration: '01:20',
       accentFrom: '#053B38',
       accentTo: '#0EA5E9',
-      characterName: 'Nhóm Đồ án & Hội đồng Thẩm định 3D',
-      storyTheme: 'arena_story',
       summary:
-        'Trải nghiệm trọn vẹn buổi trình diễn sản phẩm: từ không gian 3D tương tác, AI Chat Workspace phong cách ChatGPT, Admin Portal đo độ chính xác đến Swagger API.',
+        'Minh hoàn thiện chế độ bảo hiểm cho nhân viên, và Người dẫn chuyện Hân (Sinh viên Thăng Long) kết nối trọn vẹn 11 câu chuyện pháp luật trên Quảng trường 3D.',
       scenes: [
         {
+          id: 'scene-11-insurance',
           time: '00:00',
-          title: 'Cảnh 1 · Khai mạc trên Demo Arena 3D',
-          speaker: 'Người thuyết trình 3D',
-          caption: 'Chào mừng Hội đồng đến với LEGAL AI ASSISTANT — nền tảng tra cứu pháp luật Việt Nam kết hợp RAG, Multi-Agent và Citation Validator.',
-          camera: [8.2, 5.0, 9.8],
+          domainId: 'bao-hiem',
+          title: 'Lĩnh vực 11 · Bảo hiểm',
+          speaker: 'Minh',
+          speakerId: 'minh',
+          actors: ['minh', 'nhan_vien'],
+          propTheme: 'insurance_umbrella',
+          camera: [7.5, 4.6, 9.0],
           mood: 'solution',
+          caption:
+            'Sau những tháng ngày nỗ lực, Minh tìm hiểu BHXH, BHYT và các chế độ bảo hiểm để bảo đảm quyền lợi cho bản thân và nhân viên. Xây dựng doanh nghiệp tốt không chỉ tạo lợi nhuận mà còn phải quan tâm đến con người.',
         },
         {
-          time: '00:28',
-          title: 'Cảnh 2 · Chạy thực tế 7 bước xử lý',
-          speaker: 'AI LegalBot 3D',
-          caption: 'Người kiểm thử có thể nhập bất kỳ câu hỏi pháp luật nào; toàn bộ 7 bước từ phân tích đến kiểm chứng trích dẫn chạy theo thời gian thực.',
-          camera: [0, 5.6, 10.0],
-          mood: 'process',
-        },
-        {
-          time: '00:55',
-          title: 'Cảnh 3 · Quản trị & Đo độ chính xác dự án',
-          speaker: 'Admin Command Center',
-          caption: 'Cổng Admin theo dõi độ chính xác trích dẫn (Precision), độ phủ kho văn bản, phiên bản dữ liệu bất biến và kiểm thử tự động.',
-          camera: [-7.0, 4.8, 9.0],
-          mood: 'solution',
-        },
-        {
-          time: '01:20',
-          title: 'Cảnh 4 · Sẵn sàng ứng dụng thực tiễn',
-          speaker: 'Người thuyết trình 3D',
-          caption: 'Sản phẩm kết nối liền mạch FastAPI, 20 văn bản luật thật (12.679 chunks) và giao diện Galaxy hiện đại — sẵn sàng cho trải nghiệm trực tiếp!',
-          camera: [3.8, 4.2, 8.8],
+          id: 'scene-12-finale',
+          time: '00:38',
+          domainId: null,
+          title: 'Lời kết · Một hành trình, 11 cánh cửa pháp luật',
+          speaker: 'Hân (Sinh viên Thăng Long)',
+          speakerId: 'han',
+          actors: ['han', 'minh', 'linh', 'ba_hoa', 'tuan', 'chi_huong'],
+          propTheme: 'finale_plaza',
+          camera: [0, 5.6, 11.4],
           mood: 'success',
+          caption:
+            'Từ căn nhà nhỏ gia đình đến hành trình khởi nghiệp, 11 lĩnh vực – 11 cánh cửa đều hiện diện mỗi ngày. Hiểu biết pháp luật giúp bạn đưa ra lựa chọn đúng đắn. Còn bạn thì sao? Hãy khám phá Quảng trường Pháp luật 3D và tự tìm câu trả lời!',
         },
       ],
     },
   ];
 
   // --------------------------------------------------------------------------
-  // 4. Featured Agent Decomposition Scenario
+  // 5. Featured Agent Decomposition Scenario
   // --------------------------------------------------------------------------
   const AGENT_FEATURED_SCENARIO = {
     question: 'Công ty đơn phương chấm dứt hợp đồng lao động với người lao động.',
@@ -595,40 +783,6 @@ window.LegalWorldData = (function () {
   };
 
   // --------------------------------------------------------------------------
-  // 5. Demo Arena Sample Scenarios (Only for Arena quick demo)
-  // --------------------------------------------------------------------------
-  const DEMO_SCENARIOS = [
-    {
-      id: 'demo-labor',
-      domain: 'Lao động',
-      title: 'Đơn phương chấm dứt hợp đồng lao động',
-      question: 'Công ty đơn phương chấm dứt hợp đồng lao động với người lao động thì cần đáp ứng điều kiện và thời hạn báo trước nào?',
-      highlight: 'Multi-Issue Agent + Kiểm chứng trích dẫn',
-    },
-    {
-      id: 'demo-civil',
-      domain: 'Hợp đồng & Dân sự',
-      title: 'Giá trị pháp lý của hợp đồng miệng',
-      question: 'Hợp đồng miệng có giá trị pháp lý không và khi nào hợp đồng bắt buộc phải lập thành văn bản hoặc công chứng?',
-      highlight: 'RAG Vector Search + Đối chiếu Điều/Khoản',
-    },
-    {
-      id: 'demo-traffic',
-      domain: 'Giao thông',
-      title: 'Quy tắc tốc độ & an toàn giao thông đường bộ',
-      question: 'Quy định về tốc độ tối đa và khoảng cách an toàn của xe cơ giới khi tham gia giao thông đường bộ là gì?',
-      highlight: 'Truy xuất đa văn bản (Luật TTATGT + Thông tư 74)',
-    },
-    {
-      id: 'demo-land',
-      domain: 'Đất đai & Nhà ở',
-      title: 'Điều kiện chuyển nhượng quyền sử dụng đất',
-      question: 'Người sử dụng đất cần đáp ứng những điều kiện gì để được chuyển nhượng quyền sử dụng đất theo Luật Đất đai?',
-      highlight: '2.389 chunks Luật Đất đai + Citation Validator',
-    },
-  ];
-
-  // --------------------------------------------------------------------------
   // 6. Presentation Mode Chapters
   // --------------------------------------------------------------------------
   const PRESENTATION_CHAPTERS = [
@@ -649,14 +803,14 @@ window.LegalWorldData = (function () {
     {
       id: 'ch-2',
       index: 2,
-      title: 'Khu vực 01 — Khám phá Pháp luật (Legal Discovery)',
+      title: 'Khu vực 01 — Quảng trường 11 Câu chuyện Pháp luật',
       zoneId: 'discovery',
       agentAnim: 'pointing',
       videoId: 'video-01',
       durationSec: 12,
       talkingPoints: [
-        '11 mô hình 3D trực quan đại diện cho 11 lĩnh vực pháp luật phổ biến giúp định tuyến ngữ nghĩa (Domain Routing).',
-        'Liên kết trực tiếp với 20 văn bản pháp luật thật và 269 câu hỏi benchmark.',
+        '11 mô hình 3D chân thực liên kết thành Một Hành trình xuyên suốt của Minh, Linh, Bà Hoa, Tuấn và Luật sư Chị Hương.',
+        'Kết nối trực tiếp với 20 văn bản pháp luật thật và 269 câu hỏi benchmark.',
         'Minh bạch độ phủ dữ liệu: không tự bịa điều luật cho lĩnh vực chưa nạp văn bản.',
       ],
     },
@@ -684,7 +838,7 @@ window.LegalWorldData = (function () {
       durationSec: 14,
       talkingPoints: [
         'LangGraph Agent phân rã câu hỏi phức tạp thành các sub-query độc lập để truy xuất song song đa văn bản.',
-        'Hỗ trợ người kiểm thử nhập bất kỳ tình huống pháp lý nào và quan sát cây phân rã trực tiếp.',
+        'Người kiểm thử tự do nhập bất kỳ tình huống pháp lý nào và quan sát cây phân rã trực tiếp.',
         'Vòng lặp Self-Correction tự động truy xuất bổ sung nếu Citation Validator báo lỗi.',
       ],
     },
@@ -712,8 +866,8 @@ window.LegalWorldData = (function () {
       durationSec: 14,
       talkingPoints: [
         'Trình diễn hợp nhất 3 lõi RAG + Agent + Citation Validator theo thời gian thực.',
-        'Xem 5 video câu chuyện 3D có nhân vật cụ thể minh họa từng thành phần hệ thống.',
-        'Chuyển tức thì sang Legal AI App (giao diện Chatbot Galaxy) để Hội đồng nhập câu hỏi kiểm thử trực tiếp.',
+        'Trình chiếu trọn bộ 5 Chương — 11 Câu chuyện Pháp luật 3D xuyên suốt do Hân (Sinh viên Thăng Long) dẫn chuyện.',
+        'Chuyển tức thì sang Legal AI App (Chatbot Galaxy) để Hội đồng nhập câu hỏi kiểm thử trực tiếp.',
       ],
     },
     {
@@ -725,7 +879,7 @@ window.LegalWorldData = (function () {
       videoId: 'video-05',
       durationSec: 12,
       talkingPoints: [
-        'Đầy đủ hệ sinh thái: 3D Interactive World, User Chatbot Galaxy, Admin Command Center đo độ chính xác và Swagger API.',
+        'Đầy đủ hệ sinh thái: 3D Interactive World, Chatbot Galaxy, Admin Command Center đo độ chính xác và Swagger API.',
         'Mời Hội đồng nhập câu hỏi kiểm thử trực tiếp trên Legal AI App hoặc trải nghiệm API tại Swagger.',
         'Cảm ơn quý thầy cô đã theo dõi phần bảo vệ đồ án LEGAL AI ASSISTANT!',
       ],
@@ -733,7 +887,7 @@ window.LegalWorldData = (function () {
   ];
 
   // --------------------------------------------------------------------------
-  // 7. HUST IT-Engineering Concise Definitions + Real Google Ref Links
+  // 7. Concise Technical Definitions + Real Google Reference Links
   // --------------------------------------------------------------------------
   const AI_GUIDE_TOPICS = {
     welcome: {
@@ -772,10 +926,10 @@ window.LegalWorldData = (function () {
 
   return {
     ZONES,
+    STORY_CAST,
     LEGAL_DOMAINS,
     VIDEOS,
     AGENT_FEATURED_SCENARIO,
-    DEMO_SCENARIOS,
     PRESENTATION_CHAPTERS,
     AI_GUIDE_TOPICS,
   };
