@@ -17,6 +17,7 @@ const esc = (v) => (window.LegalApp && window.LegalApp.esc ? window.LegalApp.esc
 const isStaticSite = () => Boolean(window.LegalApp && window.LegalApp.isStaticPreview && window.LegalApp.isStaticPreview());
 const portalHref = (role) => (isStaticSite() ? `./portal.html#${role}` : `/${role}`);
 const swaggerHref = () => (isStaticSite() ? './swagger.html' : '/docs');
+const audioHref = (file) => (isStaticSite() ? `./audio/${file}` : `/static/audio/${file}`);
 
 const state = {
   introDismissed: false,
@@ -77,6 +78,8 @@ const state = {
   // 3D Story Video Modal
   activeVideoId: null,
   storyPlayer: null,
+  storyAudio: null,
+  storyPreloadAudio: null,
   videoPlaying: false,
   videoShowSubs: true,
   videoVoiceEnabled: true,
@@ -1564,6 +1567,7 @@ function openVideoModal(videoId, initialSceneIdx = 0) {
 
 function destroyStoryPlayer() {
   state.videoSpeechToken += 1;
+  stopStoryAudio();
   if (window.speechSynthesis) {
     try { window.speechSynthesis.cancel(); } catch {}
   }
@@ -1573,81 +1577,129 @@ function destroyStoryPlayer() {
   }
 }
 
+function stopStoryAudio() {
+  if (state.storyAudio) {
+    try {
+      state.storyAudio.onended = null;
+      state.storyAudio.onerror = null;
+      state.storyAudio.ontimeupdate = null;
+      state.storyAudio.pause();
+      state.storyAudio.src = '';
+    } catch {}
+    state.storyAudio = null;
+  }
+}
+
+function preloadNextSceneAudio(vid, sceneIdx) {
+  let nextFile = null;
+  if (vid.scenes[sceneIdx + 1]?.audioFile) {
+    nextFile = vid.scenes[sceneIdx + 1].audioFile;
+  } else {
+    const curChIdx = VIDEOS.findIndex((v) => v.id === vid.id);
+    if (curChIdx >= 0 && curChIdx < VIDEOS.length - 1) {
+      nextFile = VIDEOS[curChIdx + 1].scenes?.[0]?.audioFile || null;
+    }
+  }
+  if (!nextFile) return;
+  try {
+    const pre = new Audio(audioHref(nextFile));
+    pre.preload = 'auto';
+    pre.load();
+    state.storyPreloadAudio = pre;
+  } catch {}
+}
+
 function closeVideoModal() {
   state.videoPlaying = false;
   destroyStoryPlayer();
   document.getElementById('videoModal')?.classList.add('hidden');
 }
 
-// Speaks EVERY SINGLE SENTENCE sequentially without Chrome truncation,
-// and advances to the next scene ONLY after the last sentence finishes!
+// Seamless, zero-gap MC Neural Voiceover (HTML5 MP3 studio audio with live timeline sync)
+// Falls back cleanly to Web Speech API only if MP3 cannot load.
 function speakSceneComplete(sceneObj) {
   state.videoSpeechToken += 1;
   const myToken = state.videoSpeechToken;
+  stopStoryAudio();
+  if (window.speechSynthesis) {
+    try { window.speechSynthesis.cancel(); } catch {}
+  }
+
+  if (!sceneObj || !state.videoVoiceEnabled) {
+    state.storyPlayer?.setWaitForSpeech(false);
+    return;
+  }
+
+  const vid = VIDEOS.find((v) => v.id === state.activeVideoId) || VIDEOS[0];
+  const scenesCount = Math.max(1, (vid.scenes || []).length);
+
+  if (sceneObj.audioFile) {
+    state.storyPlayer?.setWaitForSpeech(true);
+    const srcUrl = audioHref(sceneObj.audioFile);
+    const audio = new Audio(srcUrl);
+    audio.preload = 'auto';
+    state.storyAudio = audio;
+
+    // Preload next scene MP3 immediately for gapless transition!
+    preloadNextSceneAudio(vid, state.videoSceneIdx);
+
+    audio.ontimeupdate = () => {
+      if (myToken !== state.videoSpeechToken || !audio.duration || isNaN(audio.duration)) return;
+      const sliceStart = (state.videoSceneIdx / scenesCount) * 100;
+      const sliceSize = 100 / scenesCount;
+      const pct = sliceStart + sliceSize * Math.min(1, audio.currentTime / audio.duration);
+      state.videoProgress = pct;
+      const slider = document.getElementById('storySeekSlider');
+      if (slider) slider.value = String(Math.round(pct));
+    };
+
+    audio.onended = () => {
+      if (myToken !== state.videoSpeechToken || !state.videoPlaying) return;
+      // Advance immediately with ZERO gap to the next scene / chapter!
+      state.storyPlayer?.notifySpeechFinished();
+    };
+
+    audio.onerror = () => {
+      if (myToken !== state.videoSpeechToken) return;
+      speakSceneFallbackTTS(sceneObj, myToken);
+    };
+
+    audio.play().catch(() => {
+      if (myToken !== state.videoSpeechToken) return;
+      speakSceneFallbackTTS(sceneObj, myToken);
+    });
+    return;
+  }
+
+  speakSceneFallbackTTS(sceneObj, myToken);
+}
+
+function speakSceneFallbackTTS(sceneObj, myToken) {
   if (!window.speechSynthesis || !sceneObj?.caption) {
     state.storyPlayer?.setWaitForSpeech(false);
     return;
   }
-
-  try {
-    window.speechSynthesis.cancel();
-  } catch {}
-
-  const rawText = String(sceneObj.caption).trim();
-  const sentences = (rawText.match(/[^.!?…]+[.!?…]*/g) || [rawText])
-    .map((s) => s.trim())
-    .filter(Boolean);
-
-  if (!sentences.length) {
-    state.storyPlayer?.setWaitForSpeech(false);
-    return;
-  }
-
   state.storyPlayer?.setWaitForSpeech(true);
-  const spec = STORY_CAST?.[sceneObj.speakerId]?.voice;
-  let idx = 0;
-
-  const speakNext = () => {
-    if (myToken !== state.videoSpeechToken || !state.videoPlaying || !state.videoVoiceEnabled) return;
-    if (idx >= sentences.length) {
-      // Every single sentence has been read completely -> advance to next scene cleanly!
-      setTimeout(() => {
-        if (myToken === state.videoSpeechToken && state.videoPlaying) {
-          state.storyPlayer?.notifySpeechFinished();
-        }
-      }, 450);
-      return;
-    }
-
-    const u = new SpeechSynthesisUtterance(sentences[idx]);
-    u.lang = 'vi-VN';
-    u.pitch = spec?.pitch ?? 1.0;
-    u.rate = spec?.rate ?? 1.0;
-
-    // Pick Vietnamese voice if available in browser
-    const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
-    const viVoice = voices.find((v) => String(v.lang || '').toLowerCase().startsWith('vi'));
-    if (viVoice) u.voice = viVoice;
-
-    u.onend = () => {
-      if (myToken !== state.videoSpeechToken) return;
-      idx += 1;
-      speakNext();
-    };
-    u.onerror = () => {
-      if (myToken !== state.videoSpeechToken) return;
-      // Fallback gracefully to full word-count timer so playback never freezes
-      state.storyPlayer?.setWaitForSpeech(false);
-    };
-
-    try {
-      window.speechSynthesis.speak(u);
-    } catch {
-      state.storyPlayer?.setWaitForSpeech(false);
+  const u = new SpeechSynthesisUtterance(String(sceneObj.caption).trim());
+  u.lang = 'vi-VN';
+  u.rate = 1.04;
+  u.pitch = 1.06;
+  const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
+  const viVoice = voices.find((v) => String(v.lang || '').toLowerCase().startsWith('vi'));
+  if (viVoice) u.voice = viVoice;
+  u.onend = () => {
+    if (myToken === state.videoSpeechToken && state.videoPlaying) {
+      state.storyPlayer?.notifySpeechFinished();
     }
   };
-
-  speakNext();
+  u.onerror = () => {
+    if (myToken === state.videoSpeechToken) state.storyPlayer?.setWaitForSpeech(false);
+  };
+  try {
+    window.speechSynthesis.speak(u);
+  } catch {
+    state.storyPlayer?.setWaitForSpeech(false);
+  }
 }
 
 function renderVideoModalShell(vid) {
@@ -1788,12 +1840,18 @@ function toggleVideoPlay() {
       if (state.videoProgress >= 99) state.storyPlayer.seek(0);
       state.storyPlayer.play();
       if (state.videoVoiceEnabled) {
-        const vid = VIDEOS.find((v) => v.id === state.activeVideoId) || VIDEOS[0];
-        speakSceneComplete(vid.scenes[state.videoSceneIdx]);
+        if (state.storyAudio && state.storyAudio.paused && state.storyAudio.src) {
+          state.storyAudio.play().catch(() => {});
+        } else {
+          const vid = VIDEOS.find((v) => v.id === state.activeVideoId) || VIDEOS[0];
+          speakSceneComplete(vid.scenes[state.videoSceneIdx]);
+        }
       }
     } else {
       state.storyPlayer.pause();
-      state.videoSpeechToken += 1;
+      if (state.storyAudio) {
+        try { state.storyAudio.pause(); } catch {}
+      }
       if (window.speechSynthesis) {
         try { window.speechSynthesis.cancel(); } catch {}
       }
@@ -1803,8 +1861,18 @@ function toggleVideoPlay() {
 }
 
 function seekVideoPreview(val) {
-  state.videoProgress = Number(val) || 0;
-  state.storyPlayer?.seek(state.videoProgress);
+  const pct = Number(val) || 0;
+  state.videoProgress = pct;
+  const prevIdx = state.videoSceneIdx;
+  state.storyPlayer?.seek(pct);
+  const vid = VIDEOS.find((v) => v.id === state.activeVideoId) || VIDEOS[0];
+  const count = Math.max(1, (vid.scenes || []).length);
+  if (state.videoSceneIdx === prevIdx && state.storyAudio && state.storyAudio.duration) {
+    const sliceStart = (state.videoSceneIdx / count) * 100;
+    const sliceSize = 100 / count;
+    const localFrac = Math.max(0, Math.min(0.99, (pct - sliceStart) / sliceSize));
+    state.storyAudio.currentTime = localFrac * state.storyAudio.duration;
+  }
 }
 
 function jumpToVideoScene(idx) {
@@ -1841,6 +1909,7 @@ function toggleVideoVoice() {
     if (state.videoPlaying) speakSceneComplete(vid.scenes[state.videoSceneIdx]);
   } else {
     state.videoSpeechToken += 1;
+    stopStoryAudio();
     state.storyPlayer?.setWaitForSpeech(false);
     if (window.speechSynthesis) {
       try { window.speechSynthesis.cancel(); } catch {}
