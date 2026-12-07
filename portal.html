@@ -11,50 +11,79 @@
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <style>
     body {
-      background-color: #F8FAFC;
-      color: #0F172A;
+      background:
+        radial-gradient(circle at 18% 18%, rgba(56, 189, 248, 0.24) 0%, transparent 44%),
+        radial-gradient(circle at 82% 20%, rgba(99, 102, 241, 0.26) 0%, transparent 46%),
+        radial-gradient(circle at 50% 85%, rgba(14, 165, 233, 0.2) 0%, transparent 50%),
+        linear-gradient(155deg, #03091a 0%, #071638 48%, #040d24 100%);
+      background-attachment: fixed;
+      color: #F1F5F9;
       font-family: "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     }
-    .card {
-      background: #FFFFFF;
-      border: 1px solid #E2E8F0;
-      border-radius: 14px;
-      box-shadow: 0 1px 2px rgba(15, 37, 68, 0.04);
+    /* Galaxy Cosmic Glass Overrides for User & Admin Portals */
+    aside#sidebar, header {
+      background: rgba(6, 17, 42, 0.88) !important;
+      border-color: rgba(125, 211, 252, 0.18) !important;
+      backdrop-filter: blur(16px);
     }
+    .card {
+      background: linear-gradient(145deg, rgba(11, 29, 64, 0.84), rgba(6, 17, 40, 0.9));
+      border: 1px solid rgba(125, 211, 252, 0.22);
+      border-radius: 16px;
+      box-shadow: 0 12px 32px rgba(2, 6, 23, 0.45);
+      color: #F1F5F9;
+      backdrop-filter: blur(12px);
+    }
+    .card h1, .card h2, .card h3, .card h4, #brandTitle, #pageTitle {
+      color: #FFFFFF !important;
+    }
+    .text-\[\#0F2544\], .text-slate-900, .text-slate-800 { color: #F8FAFC !important; }
+    .text-slate-700, .text-slate-600 { color: #CBD5E1 !important; }
+    .text-slate-500 { color: #94A3B8 !important; }
+    .bg-white { background-color: rgba(11, 28, 60, 0.84) !important; }
+    .bg-slate-50, .bg-slate-100 { background-color: rgba(15, 35, 74, 0.72) !important; }
+    .bg-\[\#EFF6FF\] { background-color: rgba(34, 211, 238, 0.14) !important; }
+    .border-slate-200, .border-slate-300 { border-color: rgba(148, 163, 184, 0.22) !important; }
+    input, select, textarea {
+      background-color: rgba(4, 12, 32, 0.88) !important;
+      color: #F8FAFC !important;
+      border-color: rgba(125, 211, 252, 0.28) !important;
+    }
+    input::placeholder, textarea::placeholder { color: #64748B !important; }
     .btn-navy {
-      background-color: #0F2544;
+      background: linear-gradient(135deg, #0EA5E9, #2563EB);
       color: #FFFFFF;
       transition: all 0.15s ease;
     }
-    .btn-navy:hover:not(:disabled) { background-color: #1E3A5F; }
+    .btn-navy:hover:not(:disabled) { filter: brightness(1.12); }
     .btn-navy:disabled { opacity: 0.55; cursor: not-allowed; }
     .btn-soft {
-      background-color: #EFF6FF;
-      color: #1D4ED8;
-      border: 1px solid #BFDBFE;
+      background-color: rgba(34, 211, 238, 0.15);
+      color: #BAE6FD;
+      border: 1px solid rgba(56, 189, 248, 0.35);
       transition: all 0.15s ease;
     }
-    .btn-soft:hover:not(:disabled) { background-color: #DBEAFE; }
+    .btn-soft:hover:not(:disabled) { background-color: rgba(34, 211, 238, 0.25); }
     .btn-soft:disabled { opacity: 0.55; cursor: not-allowed; }
-    .badge-pass { background: #ECFDF5; color: #047857; border: 1px solid #A7F3D0; }
-    .badge-fail { background: #FEF2F2; color: #B91C1C; border: 1px solid #FECACA; }
-    .badge-warn { background: #FFFBEB; color: #B45309; border: 1px solid #FDE68A; }
-    .badge-blue { background: #EFF6FF; color: #1D4ED8; border: 1px solid #BFDBFE; }
-    .badge-slate { background: #F1F5F9; color: #475569; border: 1px solid #CBD5E1; }
+    .badge-pass { background: rgba(16, 185, 129, 0.2); color: #6EE7B7; border: 1px solid rgba(52, 211, 153, 0.4); }
+    .badge-fail { background: rgba(239, 68, 68, 0.2); color: #FCA5A5; border: 1px solid rgba(248, 113, 113, 0.4); }
+    .badge-warn { background: rgba(245, 158, 11, 0.2); color: #FDE68A; border: 1px solid rgba(251, 191, 36, 0.4); }
+    .badge-blue { background: rgba(56, 189, 248, 0.2); color: #BAE6FD; border: 1px solid rgba(56, 189, 248, 0.4); }
+    .badge-slate { background: rgba(148, 163, 184, 0.18); color: #E2E8F0; border: 1px solid rgba(148, 163, 184, 0.3); }
     .nav-active-user {
-      background-color: #EFF6FF;
-      color: #0F2544;
-      border-right: 3px solid #2563EB;
+      background: linear-gradient(90deg, rgba(34, 211, 238, 0.22), rgba(37, 99, 235, 0.16));
+      color: #FFFFFF !important;
+      border-right: 3px solid #22D3EE;
       font-weight: 600;
     }
     .nav-active-admin {
-      background-color: rgba(59, 130, 246, 0.2);
-      color: #FFFFFF;
-      border-right: 3px solid #60A5FA;
+      background: linear-gradient(90deg, rgba(245, 158, 11, 0.24), rgba(59, 130, 246, 0.2));
+      color: #FFFFFF !important;
+      border-right: 3px solid #F59E0B;
       font-weight: 600;
     }
     ::-webkit-scrollbar { width: 6px; height: 6px; }
-    ::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb { background: rgba(125, 211, 252, 0.35); border-radius: 9999px; }
   </style>
 </head>
 <body class="min-h-screen flex flex-col">
@@ -127,10 +156,18 @@
           <span id="headerModeBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold badge-warn">
             <span>DEMO MODE</span>
           </span>
-          <a href="/docs" target="_blank" class="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium btn-soft">
+          <a id="headerSwaggerLink" href="./swagger.html" target="_blank" class="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium btn-soft">
             <i data-lucide="book-open" class="w-3.5 h-3.5"></i>
             <span>Swagger API</span>
           </a>
+          <script>
+            (function(){
+              var l = document.getElementById('headerSwaggerLink');
+              if (l && (location.hostname.endsWith('github.io') || location.protocol === 'file:')) {
+                l.href = './swagger.html';
+              }
+            })();
+          </script>
           <button id="headerAccountBtn" onclick="window.LegalApp.navigate('account')"
             class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 bg-white hover:bg-slate-50 text-[#0F2544]">
             <i data-lucide="user" class="w-3.5 h-3.5"></i>

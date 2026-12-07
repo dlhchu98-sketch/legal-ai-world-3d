@@ -771,25 +771,26 @@ export class LegalWorldScene {
       trim.position.y = 0.76;
       pedGroup.add(trim);
 
-      // Unique miniature 3D symbol per domain
+      // Realistic multi-part 3D domain model resting cleanly on pedestal
       const iconMat = new THREE.MeshStandardMaterial({
         color: col,
         emissive: col,
-        emissiveIntensity: 0.45,
-        roughness: 0.25,
-        metalness: 0.45,
+        emissiveIntensity: 0.18,
+        roughness: 0.35,
+        metalness: 0.35,
       });
 
       const emblem = this._createDomainEmblem(dom.emblemType, iconMat);
-      emblem.position.y = 1.38;
+      emblem.position.y = 0.8;
+      emblem.rotation.y = -ang + Math.PI / 2;
       pedGroup.add(emblem);
 
       // Hitbox for clicking this specific legal domain directly in 3D
       const dHit = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.68, 0.68, 2.2, 8),
+        new THREE.CylinderGeometry(0.74, 0.74, 2.35, 10),
         new THREE.MeshBasicMaterial({ visible: false })
       );
-      dHit.position.y = 1.1;
+      dHit.position.y = 1.18;
       pedGroup.add(dHit);
       this._registerInteractive(dHit, {
         type: 'domain',
@@ -799,7 +800,7 @@ export class LegalWorldScene {
         highlightMesh: emblem,
       });
 
-      this.domainMeshes.push({ mesh: emblem, baseY: 1.38, phase: i * 0.55 });
+      this.domainMeshes.push({ mesh: emblem, baseY: 0.8, phase: i * 0.55 });
       group.add(pedGroup);
     });
 
@@ -825,90 +826,391 @@ export class LegalWorldScene {
 
   _createDomainEmblem(type, mat) {
     const g = new THREE.Group();
+    const skin = new THREE.MeshStandardMaterial({ color: 0xf4c29f, roughness: 0.55 });
+    const darkNavy = new THREE.MeshStandardMaterial({ color: 0x0f2544, roughness: 0.42, metalness: 0.25 });
+    const uniformBlue = new THREE.MeshStandardMaterial({ color: 0x1e40af, roughness: 0.5 });
+    const hiVisCyan = new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x0891b2, emissiveIntensity: 0.5 });
+    const paper = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.48 });
+    const parchment = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.55 });
+    const wood = new THREE.MeshStandardMaterial({ color: 0x7c4a26, roughness: 0.55, metalness: 0.1 });
+    const redSeal = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.35, metalness: 0.15 });
+    const roofTile = new THREE.MeshStandardMaterial({ color: 0xc2410c, roughness: 0.5 });
+    const gold = this.mats.legalGold;
+    const steel = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.3, metalness: 0.7 });
+
     switch (type) {
-      case 'briefcase': {
-        const body = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.42, 0.24), mat);
-        const handle = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.035, 6, 12, Math.PI), this.mats.legalGold);
-        handle.position.y = 0.22;
-        g.add(body, handle);
+      case 'worker': {
+        // 1. Lao động: Người lao động đội mũ bảo hộ vàng, mặc đồng phục xanh navy + dải phản quang
+        [-0.1, 0.1].forEach((lx) => {
+          const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.065, 0.36, 8), darkNavy);
+          leg.position.set(lx, 0.18, 0);
+          leg.castShadow = true;
+          g.add(leg);
+        });
+        const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.15, 0.42, 12), uniformBlue);
+        torso.position.y = 0.56;
+        torso.castShadow = true;
+        g.add(torso);
+        // Reflective safety stripes
+        const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.175, 0.165, 0.07, 12), hiVisCyan);
+        stripe.position.y = 0.54;
+        g.add(stripe);
+        [-0.22, 0.22].forEach((ax) => {
+          const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.05, 0.26, 4, 8), uniformBlue);
+          arm.position.set(ax, 0.56, 0);
+          arm.rotation.z = ax < 0 ? 0.18 : -0.18;
+          g.add(arm);
+        });
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.14, 14, 12), skin);
+        head.position.y = 0.9;
+        head.castShadow = true;
+        g.add(head);
+        // Yellow Safety Hard Hat with brim & ridge
+        const hatMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.28, metalness: 0.2 });
+        const hatDome = new THREE.Mesh(new THREE.SphereGeometry(0.16, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), hatMat);
+        hatDome.position.y = 0.94;
+        const hatBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.025, 16), hatMat);
+        hatBrim.position.set(0, 0.95, 0.03);
+        const hatRidge = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.06, 0.26), hatMat);
+        hatRidge.position.y = 1.07;
+        g.add(hatDome, hatBrim, hatRidge);
         break;
       }
-      case 'house': {
-        const wall = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.36, 0.46), this.mats.marbleWhite);
-        const roof = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.34, 4), mat);
-        roof.position.y = 0.34;
+      case 'house_land': {
+        // 2. Đất đai & Nhà ở: Ngôi nhà 3D mái ngói + cửa sổ sáng + Sổ đỏ (GCN QSDĐ) bên cạnh
+        const house = new THREE.Group();
+        house.position.set(-0.1, 0, -0.04);
+        const walls = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.38, 0.44), paper);
+        walls.position.y = 0.19;
+        walls.castShadow = true;
+        const roof = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.3, 4), roofTile);
+        roof.position.y = 0.53;
         roof.rotation.y = Math.PI / 4;
-        g.add(wall, roof);
+        roof.castShadow = true;
+        const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.18, 0.08), roofTile);
+        chimney.position.set(0.14, 0.56, -0.06);
+        const door = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.22, 0.03), wood);
+        door.position.set(-0.08, 0.11, 0.22);
+        const win = new THREE.Mesh(
+          new THREE.BoxGeometry(0.13, 0.12, 0.03),
+          new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+        );
+        win.position.set(0.11, 0.2, 0.22);
+        house.add(walls, roof, chimney, door, win);
+        g.add(house);
+
+        // Sổ đỏ (Red Land Certificate) leaning cleanly next to house
+        const redBook = new THREE.Group();
+        redBook.position.set(0.24, 0.23, 0.16);
+        redBook.rotation.y = -0.35;
+        redBook.rotation.x = -0.15;
+        const cover = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.36, 0.045), redSeal);
+        cover.castShadow = true;
+        const emblem = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.05, 12), gold);
+        emblem.rotation.x = Math.PI / 2;
+        emblem.position.set(0, 0.04, 0.005);
+        redBook.add(cover, emblem);
+        g.add(redBook);
         break;
       }
-      case 'rings': {
-        const r1 = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.055, 8, 18), mat);
-        r1.position.x = -0.11;
-        const r2 = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.055, 8, 18), this.mats.legalGold);
-        r2.position.x = 0.11;
-        r2.rotation.y = 0.5;
-        g.add(r1, r2);
+      case 'family': {
+        // 3. Hôn nhân & Gia đình: Cặp vợ chồng (Bố + Mẹ) và Em bé đứng nắm tay
+        const makePerson = (h, shirtMat, xOff, zOff = 0) => {
+          const p = new THREE.Group();
+          p.position.set(xOff, 0, zOff);
+          const body = new THREE.Mesh(new THREE.CylinderGeometry(0.09 * h, 0.11 * h, 0.45 * h, 10), shirtMat);
+          body.position.y = 0.25 * h;
+          body.castShadow = true;
+          const head = new THREE.Mesh(new THREE.SphereGeometry(0.095 * h, 12, 10), skin);
+          head.position.y = 0.58 * h;
+          head.castShadow = true;
+          p.add(body, head);
+          return p;
+        };
+        const momDress = new THREE.MeshStandardMaterial({ color: 0xf472b6, roughness: 0.45 });
+        const kidShirt = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.45 });
+        g.add(makePerson(1.25, darkNavy, -0.22, -0.02)); // Bố
+        g.add(makePerson(1.12, momDress, 0.22, -0.02));  // Mẹ
+        g.add(makePerson(0.75, kidShirt, 0, 0.12));      // Em bé ở giữa
+        // Subtle warm golden ring arch symbolizing family bond
+        const arch = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.025, 8, 24, Math.PI), gold);
+        arch.position.set(0, 0.68, -0.04);
+        g.add(arch);
         break;
       }
-      case 'scroll': {
-        const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.62, 12), mat);
-        roll.rotation.z = Math.PI / 3;
-        g.add(roll);
+      case 'inheritance': {
+        // 4. Thừa kế: Cuộn Di chúc giấy da có dấu sáp đỏ + Rương & Chìa khóa tài sản vàng đồng
+        const scroll = new THREE.Group();
+        scroll.position.set(-0.14, 0.22, 0.08);
+        scroll.rotation.z = -0.35;
+        const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.56, 14), parchment);
+        roll.rotation.x = Math.PI / 2;
+        roll.castShadow = true;
+        const ribbon = new THREE.Mesh(new THREE.CylinderGeometry(0.098, 0.098, 0.08, 14), redSeal);
+        ribbon.rotation.x = Math.PI / 2;
+        const wax = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.04, 12), redSeal);
+        wax.position.set(0, 0.09, 0);
+        scroll.add(roll, ribbon, wax);
+        g.add(scroll);
+
+        // Treasure / Asset Chest (tài sản chuyển giao)
+        const chest = new THREE.Group();
+        chest.position.set(0.18, 0, -0.06);
+        const box = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.22, 0.24), wood);
+        box.position.y = 0.11;
+        box.castShadow = true;
+        const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.34, 10, 1, false, 0, Math.PI), wood);
+        lid.rotation.z = Math.PI / 2;
+        lid.position.y = 0.22;
+        const clasp = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.09, 0.04), gold);
+        clasp.position.set(0, 0.2, 0.12);
+        chest.add(box, lid, clasp);
+        g.add(chest);
         break;
       }
-      case 'traffic': {
-        const box = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.62, 0.22), this.mats.deepNavy);
-        const l1 = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 8), new THREE.MeshBasicMaterial({ color: 0xf87171 }));
-        const l2 = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 8), new THREE.MeshBasicMaterial({ color: 0xfbbf24 }));
-        const l3 = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 8), new THREE.MeshBasicMaterial({ color: 0x34d399 }));
-        l1.position.set(0, 0.18, 0.11);
-        l2.position.set(0, 0, 0.11);
-        l3.position.set(0, -0.18, 0.11);
-        g.add(box, l1, l2, l3);
+      case 'traffic_light': {
+        // 5. Giao thông: Cột đèn giao thông 3D với 3 màu Đỏ - Vàng - Xanh rõ ràng & mái che
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 0.45, 10), steel);
+        pole.position.y = 0.22;
+        pole.castShadow = true;
+        const housing = new THREE.Mesh(
+          new THREE.BoxGeometry(0.28, 0.66, 0.22),
+          new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.4, metalness: 0.5 })
+        );
+        housing.position.y = 0.74;
+        housing.castShadow = true;
+        g.add(pole, housing);
+
+        const lights = [
+          { y: 0.94, col: 0xef4444 },
+          { y: 0.74, col: 0xfacc15 },
+          { y: 0.54, col: 0x22c55e },
+        ];
+        lights.forEach((lt) => {
+          const bulb = new THREE.Mesh(
+            new THREE.SphereGeometry(0.072, 12, 12),
+            new THREE.MeshStandardMaterial({ color: lt.col, emissive: lt.col, emissiveIntensity: 1.5 })
+          );
+          bulb.position.set(0, lt.y, 0.105);
+          // Realistic visor hood over each signal lamp
+          const hood = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.085, 0.085, 0.09, 12, 1, true, -Math.PI / 2, Math.PI),
+            darkNavy
+          );
+          hood.rotation.x = Math.PI / 2;
+          hood.position.set(0, lt.y + 0.02, 0.13);
+          g.add(bulb, hood);
+        });
         break;
       }
-      case 'contract': {
-        const sheet = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.58, 0.08), this.mats.marbleWhite);
-        const seal = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.12, 12), mat);
-        seal.rotation.x = Math.PI / 2;
-        seal.position.set(0.1, -0.14, 0.04);
-        g.add(sheet, seal);
+      case 'contract_pen': {
+        // 6. Hợp đồng & Dân sự: Tập văn bản hợp đồng có dòng chữ, chữ ký xanh, dấu đỏ + cây bút ký
+        const doc = new THREE.Group();
+        doc.position.set(-0.05, 0.34, 0);
+        doc.rotation.x = -0.32;
+        const page = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.6, 0.05), paper);
+        page.castShadow = true;
+        doc.add(page);
+        // Text lines
+        for (let l = 0; l < 4; l++) {
+          const line = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.025, 0.015), darkNavy);
+          line.position.set(0, 0.18 - l * 0.08, 0.03);
+          doc.add(line);
+        }
+        // Blue ink signature bar & red stamp
+        const sig = new THREE.Mesh(
+          new THREE.BoxGeometry(0.18, 0.03, 0.016),
+          new THREE.MeshBasicMaterial({ color: 0x2563eb })
+        );
+        sig.position.set(-0.08, -0.17, 0.03);
+        const stamp = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.02, 14), redSeal);
+        stamp.rotation.x = Math.PI / 2;
+        stamp.position.set(0.11, -0.17, 0.03);
+        doc.add(sig, stamp);
+        g.add(doc);
+
+        // Sleek fountain pen resting diagonally
+        const pen = new THREE.Group();
+        pen.position.set(0.22, 0.32, 0.14);
+        pen.rotation.z = -0.5;
+        pen.rotation.x = 0.25;
+        const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.52, 10), darkNavy);
+        const nib = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.12, 10), gold);
+        nib.position.y = -0.32;
+        nib.rotation.x = Math.PI;
+        const clip = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.14, 0.04), gold);
+        clip.position.set(0.04, 0.1, 0);
+        pen.add(barrel, nib, clip);
+        g.add(pen);
         break;
       }
-      case 'tower': {
-        const t1 = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.68, 0.26), mat);
-        t1.position.x = -0.11;
-        const t2 = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.46, 0.22), this.mats.marbleWhite);
-        t2.position.set(0.15, -0.11, 0);
-        g.add(t1, t2);
+      case 'business_office': {
+        // 7. Kinh doanh & Doanh nghiệp: Tòa nhà văn phòng kính hiện đại + Biểu đồ cột tăng trưởng 3D
+        const tower = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.86, 0.32), darkNavy);
+        tower.position.set(-0.14, 0.43, -0.04);
+        tower.castShadow = true;
+        g.add(tower);
+        // Illuminated cyan glass window floors
+        for (let fl = 0; fl < 4; fl++) {
+          const strip = new THREE.Mesh(new THREE.BoxGeometry(0.355, 0.07, 0.335), hiVisCyan);
+          strip.position.set(-0.14, 0.16 + fl * 0.19, -0.04);
+          g.add(strip);
+        }
+        // 3D Growth Bar Chart next to office building
+        const bars = [
+          { x: 0.14, h: 0.22, c: 0x38bdf8 },
+          { x: 0.25, h: 0.38, c: 0x22d3ee },
+          { x: 0.36, h: 0.56, c: 0xf59e0b },
+        ];
+        bars.forEach((b) => {
+          const bm = new THREE.Mesh(
+            new THREE.BoxGeometry(0.085, b.h, 0.12),
+            new THREE.MeshStandardMaterial({ color: b.c, emissive: b.c, emissiveIntensity: 0.35 })
+          );
+          bm.position.set(b.x, b.h / 2, 0.12);
+          bm.castShadow = true;
+          g.add(bm);
+        });
         break;
       }
-      case 'badge': {
-        const oct = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.12, 8), mat);
-        oct.rotation.x = Math.PI / 2;
-        g.add(oct);
+      case 'admin_docs': {
+        // 8. Hành chính & Giấy tờ: Bộ hồ sơ hành chính + Thẻ CCCD (ảnh & chip vàng) + Con dấu cán gỗ đỏ
+        const folder = new THREE.Mesh(
+          new THREE.BoxGeometry(0.5, 0.12, 0.38),
+          new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.45 })
+        );
+        folder.position.set(0, 0.06, -0.05);
+        folder.castShadow = true;
+        g.add(folder);
+
+        // CCCD (Citizen ID card) angled cleanly
+        const card = new THREE.Group();
+        card.position.set(-0.1, 0.32, 0.04);
+        card.rotation.x = -0.3;
+        const cardBody = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.29, 0.03), paper);
+        cardBody.castShadow = true;
+        const photo = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.14, 0.035), uniformBlue);
+        photo.position.set(-0.13, 0, 0.005);
+        const chip = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.06, 0.036), gold);
+        chip.position.set(0.12, 0.04, 0.005);
+        card.add(cardBody, photo, chip);
+        g.add(card);
+
+        // Official Wooden Stamp (Con dấu)
+        const stampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, 0.08, 14), redSeal);
+        stampBase.position.set(0.24, 0.16, 0.14);
+        const stampHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.065, 0.24, 12), wood);
+        stampHandle.position.set(0.24, 0.32, 0.14);
+        const stampKnob = new THREE.Mesh(new THREE.SphereGeometry(0.065, 10, 10), wood);
+        stampKnob.position.set(0.24, 0.45, 0.14);
+        g.add(stampBase, stampHandle, stampKnob);
         break;
       }
-      case 'gavel': {
-        const head = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.45, 10), mat);
-        head.rotation.z = Math.PI / 2;
-        head.position.y = 0.14;
-        const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.56, 8), this.mats.legalGold);
-        stick.position.y = -0.14;
-        g.add(head, stick);
+      case 'justice_gavel': {
+        // 9. Hình sự & Tố tụng: Búa thẩm phán gỗ nâu bóng đai vàng trên đế + Cán cân công lý mini
+        const soundBlock = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.23, 0.08, 16), wood);
+        soundBlock.position.set(-0.14, 0.04, 0.1);
+        g.add(soundBlock);
+
+        const gavel = new THREE.Group();
+        gavel.position.set(-0.12, 0.32, 0.1);
+        gavel.rotation.z = -0.45;
+        const gHead = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.34, 14), wood);
+        gHead.rotation.z = Math.PI / 2;
+        gHead.position.y = 0.16;
+        gHead.castShadow = true;
+        const gBand = new THREE.Mesh(new THREE.CylinderGeometry(0.102, 0.102, 0.08, 14), gold);
+        gBand.rotation.z = Math.PI / 2;
+        gBand.position.y = 0.16;
+        const gHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.038, 0.48, 10), wood);
+        gHandle.position.y = -0.08;
+        gavel.add(gHead, gBand, gHandle);
+        g.add(gavel);
+
+        // Mini Golden Scales beside Gavel
+        const sc = new THREE.Group();
+        sc.position.set(0.22, 0, -0.08);
+        const sBase = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.13, 0.06, 12), gold);
+        sBase.position.y = 0.03;
+        const sPost = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.028, 0.62, 10), gold);
+        sPost.position.y = 0.35;
+        const sBeam = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.03, 0.03), gold);
+        sBeam.position.y = 0.62;
+        [-0.18, 0.18].forEach((px) => {
+          const pan = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.04, 0.045, 12), gold);
+          pan.position.set(px, 0.43, 0);
+          const str = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.19, 6), gold);
+          str.position.set(px, 0.52, 0);
+          sc.add(pan, str);
+        });
+        sc.add(sBase, sPost, sBeam);
+        g.add(sc);
         break;
       }
-      case 'coin': {
-        for (let k = 0; k < 3; k++) {
-          const c = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.09, 16), mat);
-          c.position.y = -0.15 + k * 0.15;
-          g.add(c);
+      case 'tax_calc': {
+        // 10. Thuế: Máy tính cầm tay (màn hình LCD xanh + phím bấm) + Hóa đơn thuế + Chồng đồng tiền vàng
+        const calc = new THREE.Group();
+        calc.position.set(-0.14, 0.24, 0.05);
+        calc.rotation.x = -0.4;
+        const cBody = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.44, 0.06), darkNavy);
+        cBody.castShadow = true;
+        const lcd = new THREE.Mesh(
+          new THREE.BoxGeometry(0.25, 0.1, 0.015),
+          new THREE.MeshBasicMaterial({ color: 0x34d399 })
+        );
+        lcd.position.set(0, 0.13, 0.032);
+        calc.add(cBody, lcd);
+        for (let r = 0; r < 3; r++) {
+          for (let c = 0; c < 3; c++) {
+            const btn = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.045, 0.02), paper);
+            btn.position.set(-0.08 + c * 0.08, -0.02 - r * 0.075, 0.032);
+            calc.add(btn);
+          }
+        }
+        g.add(calc);
+
+        // Receipt / Tax Invoice behind
+        const invoice = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.42, 0.025), paper);
+        invoice.position.set(0.14, 0.34, -0.14);
+        invoice.rotation.y = -0.2;
+        g.add(invoice);
+
+        // Stack of golden coins
+        for (let k = 0; k < 5; k++) {
+          const coin = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.04, 16), gold);
+          coin.position.set(0.22, 0.02 + k * 0.045, 0.14);
+          coin.castShadow = true;
+          g.add(coin);
         }
         break;
       }
       default: {
-        const sh = new THREE.Mesh(new THREE.OctahedronGeometry(0.34, 0), mat);
-        g.add(sh);
+        // 11. Bảo hiểm: Chiếc ô bảo vệ mở tán xanh cyan-navy + Thẻ bảo hiểm có dấu thập y tế
+        const umb = new THREE.Group();
+        umb.position.set(-0.08, 0, -0.04);
+        const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.72, 8), steel);
+        shaft.position.y = 0.36;
+        const canopy = new THREE.Mesh(
+          new THREE.SphereGeometry(0.38, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.45),
+          new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.3, metalness: 0.2, side: THREE.DoubleSide })
+        );
+        canopy.position.y = 0.56;
+        canopy.castShadow = true;
+        const tip = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.12, 8), gold);
+        tip.position.y = 0.98;
+        umb.add(shaft, canopy, tip);
+        g.add(umb);
+
+        // Insurance Card with medical/protection cross
+        const card = new THREE.Group();
+        card.position.set(0.22, 0.2, 0.16);
+        card.rotation.y = -0.35;
+        card.rotation.x = -0.2;
+        const cardBase = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.22, 0.03), paper);
+        const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.12, 0.036), hiVisCyan);
+        const crossH = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.04, 0.036), hiVisCyan);
+        card.add(cardBase, crossV, crossH);
+        g.add(card);
       }
     }
     return g;
@@ -1878,11 +2180,11 @@ export class LegalWorldScene {
       this.centralRing.rotation.z = t * 0.35;
     }
 
-    // 3. Legal Discovery 11 Emblems bobbing & rotating
+    // 3. Legal Discovery 11 Realistic Models gentle showroom turntable
     for (let i = 0; i < this.domainMeshes.length; i++) {
       const dm = this.domainMeshes[i];
-      dm.mesh.position.y = dm.baseY + Math.sin(t * 2.0 + dm.phase) * 0.1;
-      dm.mesh.rotation.y = t * 0.7 + dm.phase;
+      dm.mesh.position.y = dm.baseY;
+      dm.mesh.rotation.y = t * 0.38 + dm.phase;
     }
 
     // 4. RAG Library Qdrant Cube & Orbiting Legal Docs
